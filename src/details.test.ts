@@ -1,0 +1,68 @@
+import { expect, test } from 'vitest'
+import { find, isIban, sameShape, sameText, suggested, toTokens, type Line } from './details'
+
+/** Lays out one string for each line. A tab starts a separate line of text at the same height, as in a table. */
+function lines(...texts: string[]): Line[] {
+  return texts.flatMap((text, row) => text.split('\t').map((cell, column) => {
+    const boxes = [...cell].map((_, i): [number, number, number, number] => [column * 300 + i * 5, row * 20, column * 300 + i * 5 + 5, row * 20 + 12])
+    return { page: 0, block: row, chars: [...cell], boxes, cores: boxes }
+  }))
+}
+const found = (...texts: string[]) => toTokens(lines(...texts)).filter((t) => t.kind).map((t) => `${t.kind}: ${t.text}`)
+
+test('finds the details of a German invoice', () => {
+  expect(found(
+    'Stadtwerke Beispiel GmbH · Werkstraße 1 · 80331 München',
+    'Max Mustermann',
+    'Musterweg 12a',
+    '86150 Augsburg',
+    'Kundennummer: 4471 9920',
+    'Vertragskonto\t2206 8153',
+    'Rechnung vom 03.12.2026',
+    'Sehr geehrter Herr Mustermann,',
+    'wir buchen 1.184,20 EUR von DE89 3704 0044 0532 0130 00 ab.',
+    'max.mustermann@example.com, Tel. 0821 5550123 oder +49 821 5550123',
+  )).toEqual([
+    'address: Werkstraße 1', 'address: 80331 München',
+    'name: Max Mustermann', 'address: Musterweg 12a', 'address: 86150 Augsburg',
+    'number: 4471 9920', 'number: 2206 8153', 'date: 03.12.2026', 'name: Mustermann',
+    'amount: 1.184,20 EUR', 'iban: DE89 3704 0044 0532 0130 00',
+    'contact: max.mustermann@example.com', 'contact: 0821 5550123', 'contact: +49 821 5550123',
+  ])
+})
+
+test('leaves ordinary text alone', () => {
+  expect(found('Seite 1 von 3', 'Guten Tag,', 'Sehr geehrte Damen und Herren,', 'Artikel 100 200 300, Größe 1200 x 800 mm', 'Fenster Uw 0,9', 'Hinweis Lieferung')).toEqual([])
+})
+
+test('checks the control digits and the length of an IBAN', () => {
+  expect(isIban('DE89 3704 0044 0532 0130 00')).toBe(true)
+  expect(isIban('DE89 3704 0044 0532 0130 01')).toBe(false)
+  expect(isIban('DE89 3704')).toBe(false)
+  expect(found('IBAN:DE89370400440532013000 BIC COBADEFFXXX')).toEqual(['iban: DE89370400440532013000'])
+})
+
+test('keeps all other text as single words and loses no character', () => {
+  const text = 'Kontakt:max@example.com, bitte'
+  expect(toTokens(lines(text)).map((t) => t.text)).toEqual(['Kontakt:', 'max@example.com', ',', 'bitte'])
+})
+
+test('does not suggest amounts and dates', () => {
+  const tokens = toTokens(lines('Kundennummer 12345 am 03.12.2026: 10,00 EUR'))
+  expect(suggested(tokens).map((id) => tokens[id].text)).toEqual(['12345'])
+})
+
+test('finds text across words, inside words and without spaces', () => {
+  const tokens = toTokens(lines('Max Muster wohnt', 'hier: muster@example.com', 'Ma', 'x Muster'))
+  const texts = (query: string) => find(tokens, query).map((t) => t.text)
+  expect(texts('MUSTER')).toEqual(['Muster', 'muster@example.com', 'Muster'])
+  expect(texts('x mus')).toEqual(['Max', 'Muster', 'x', 'Muster'])
+  expect(texts('  ')).toEqual([])
+})
+
+test('matches the same text and the same number format', () => {
+  const tokens = toTokens(lines('A 4471 B 2206 C 22 D 4471'))
+  expect(sameText(tokens, tokens[1])).toHaveLength(2)
+  expect(sameShape(tokens, tokens[1]).map((t) => t.text)).toEqual(['4471', '2206', '4471'])
+  expect(sameShape(tokens, tokens[0])).toEqual([])
+})
