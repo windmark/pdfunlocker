@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Check, ChevronLeft, Loader2, TriangleAlert, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Check, ChevronLeft, ChevronRight, Loader2, ReceiptEuro, TriangleAlert, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
 import { find, KINDS, sameShape, sameText, shape, type Kind, type Rect, type Token } from './details'
 import { share } from './files'
 import { Page, place, tokenAt } from './Page'
+import { FIELDS, preset, readPayslip, USE_CASES, type Field, type Payslip, type UseCase } from './payslip'
 import { change, undo, type Redaction } from './redaction'
 import type { Engine } from './useEngine'
 import { ZoomArea } from './ZoomArea'
@@ -24,10 +25,11 @@ interface Props {
 type Step =
   | { name: 'overview' | 'find' | 'draw' | 'done' }
   | { name: 'tap'; id: number }
+  | { name: 'payslip'; useCase?: UseCase }
   | { name: 'check'; queue: number[]; index: number }
 type Scope = 'item' | 'line' | 'block'
 
-const TITLES: Record<Step['name'], string> = { overview: 'Redact', tap: 'Redact this text', find: 'Find text', draw: 'Draw a box', check: 'Check', done: 'Done' }
+const TITLES: Record<Step['name'], string> = { overview: 'Redact', tap: 'Redact this text', find: 'Find text', draw: 'Draw a box', payslip: 'Payslip', check: 'Check', done: 'Done' }
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 export function Redactor({ id, name, outputName, pdf, redaction, engine, onChange, onBack, onNext }: Props) {
@@ -50,6 +52,9 @@ export function Redactor({ id, name, outputName, pdf, redaction, engine, onChang
       current = false
     }
   }, [redaction, engine, id, pdf, onChange])
+
+  const tokensOnly = redaction?.tokens
+  const payslip = useMemo(() => tokensOnly && readPayslip(tokensOnly), [tokensOnly])
 
   // The last step shows the finished copy itself, not a preview of it.
   const result = step.name === 'done' ? redaction?.result : undefined
@@ -217,20 +222,15 @@ export function Redactor({ id, name, outputName, pdf, redaction, engine, onChang
                   {tokens.some((t) => t.kind !== 'drawn') ? 'Tap a type below, or tap any text on the page.' : 'This file has no text to select, so it is probably a scan. Draw boxes instead.'}
                 </p>
               </div>
+              {payslip && (
+                <button onClick={() => setStep({ name: 'payslip' })} className="w-full min-h-12 px-3.5 flex items-center gap-3 rounded-xl border border-primary text-left text-sm cursor-pointer">
+                  <ReceiptEuro className="w-5 h-5 shrink-0 text-primary" aria-hidden />
+                  <span className="flex-1"><span className="font-medium">German payslip</span> <span className="text-muted-foreground">– pick who gets it</span></span>
+                  <ChevronRight className="w-4 h-4 text-muted-foreground" aria-hidden />
+                </button>
+              )}
               <div className="flex flex-wrap gap-2">
-                {kinds.map(({ kind, ids }) => {
-                  const on = ids.every((i) => isHidden.has(i))
-                  return (
-                    <button
-                      key={kind}
-                      onClick={() => hide(ids, !on)}
-                      aria-pressed={on}
-                      className={`min-h-10 px-3.5 rounded-full border text-sm cursor-pointer ${on ? 'bg-foreground text-background border-foreground font-medium' : 'border-muted-foreground/60 text-muted-foreground'}`}
-                    >
-                      {KINDS[kind]} {ids.length}
-                    </button>
-                  )
-                })}
+                {kinds.map(({ kind, ids }) => <Toggle key={kind} label={`${KINDS[kind]} ${ids.length}`} ids={ids} isHidden={isHidden} onToggle={hide} />)}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <button
@@ -246,6 +246,19 @@ export function Redactor({ id, name, outputName, pdf, redaction, engine, onChang
                 <button onClick={() => setStep({ name: 'check', queue: hidden, index: 0 })} disabled={!hidden.length} className="sheet-button-primary">Check {hidden.length}</button>
               </div>
             </>
+          ) : step.name === 'payslip' && payslip ? (
+            <PayslipSheet
+              payslip={payslip}
+              useCase={step.useCase}
+              isHidden={isHidden}
+              onPick={(useCase) => {
+                onChange(change(redaction, preset(payslip, hidden, useCase.redact)))
+                setStep({ name: 'payslip', useCase })
+              }}
+              onToggle={hide}
+              onOther={() => setStep(step.useCase ? { name: 'payslip' } : { name: 'overview' })}
+              onDone={() => setStep({ name: 'overview' })}
+            />
           ) : step.name === 'tap' ? (
             <>
               <div>
@@ -304,6 +317,74 @@ export function Redactor({ id, name, outputName, pdf, redaction, engine, onChang
         </div>
       </section>
     </div>
+  )
+}
+
+function Toggle({ label, ids, isHidden, onToggle }: { label: string; ids: number[]; isHidden: Set<number>; onToggle: (ids: number[], on: boolean) => void }) {
+  const on = ids.every((id) => isHidden.has(id))
+  return (
+    <button
+      onClick={() => onToggle(ids, !on)}
+      aria-pressed={on}
+      className={`min-h-10 px-3.5 rounded-full border text-sm cursor-pointer ${on ? 'bg-foreground text-background border-foreground font-medium' : 'border-muted-foreground/60 text-muted-foreground'}`}
+    >
+      {label}
+    </button>
+  )
+}
+
+interface PayslipSheetProps {
+  payslip: Payslip
+  useCase?: UseCase
+  isHidden: Set<number>
+  onPick: (useCase: UseCase) => void
+  onToggle: (ids: number[], on: boolean) => void
+  onOther: () => void
+  onDone: () => void
+}
+
+function PayslipSheet({ payslip: { fields }, useCase, isHidden, onPick, onToggle, onOther, onDone }: PayslipSheetProps) {
+  if (!useCase) {
+    return (
+      <>
+        <h2 className="text-lg font-semibold">Who gets the payslip?</h2>
+        <ul className="space-y-2">
+          {USE_CASES.map((c) => (
+            <li key={c.id}>
+              <button onClick={() => onPick(c)} className="w-full min-h-12 px-3.5 flex items-center justify-between gap-3 rounded-xl bg-border text-left text-sm font-medium cursor-pointer">
+                {c.name}
+                <span className="shrink-0 text-xs font-normal text-muted-foreground">{c.redact.length ? 'Redact' : 'Best unredacted'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button onClick={onOther} className="sheet-button w-full">Cancel</button>
+      </>
+    )
+  }
+  const missing = useCase.redact.filter((field) => !fields[field])
+  return (
+    <>
+      <div className="space-y-1.5">
+        <h2 className="text-lg font-semibold">{useCase.name}</h2>
+        <p className="text-sm text-muted-foreground">
+          {useCase.advice} <a href={useCase.source.url} target="_blank" rel="noopener noreferrer" className="underline">{useCase.source.name}</a>
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2 max-h-[24dvh] overflow-y-auto">
+        {(Object.keys(FIELDS) as Field[]).map((field) => fields[field] && <Toggle key={field} label={FIELDS[field].name} ids={fields[field]} isHidden={isHidden} onToggle={onToggle} />)}
+      </div>
+      {missing.length > 0 && (
+        <p className="flex gap-2 text-xs text-warning">
+          <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden />
+          <span>Not found: {missing.map((field) => FIELDS[field].name).join(', ')}. Look for them on the page and tap them.</span>
+        </p>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <button onClick={onOther} className="sheet-button">Other recipient</button>
+        <button onClick={onDone} className="sheet-button-primary">Continue</button>
+      </div>
+    </>
   )
 }
 
