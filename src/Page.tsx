@@ -28,7 +28,7 @@ export function tokenAt(tokens: Token[], x: number, y: number, reach: number): T
 export function Page({ size, number, zoom, render, drawing, onTap, onDraw, children }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
-  const [url, setUrl] = useState('')
+  const [image, setImage] = useState<{ url: string; from: Props['render'] }>()
   const [draft, setDraft] = useState<Rect>()
   const start = useRef<[number, number]>(null)
   /** The browser also sends a click after a drag. */
@@ -37,14 +37,16 @@ export function Page({ size, number, zoom, render, drawing, onTap, onDraw, child
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => {
       setNear(entry.isIntersecting)
-      if (!entry.isIntersecting) setUrl('')
+      if (!entry.isIntersecting) setImage(undefined)
     }, { rootMargin: '100%' })
     observer.observe(ref.current!)
     return () => observer.disconnect()
   }, [])
 
-  // The old picture stays until the new one is there.
-  useEffect(() => () => URL.revokeObjectURL(url), [url])
+  // A sharper picture replaces the old one when it is ready. A picture of another document never stays,
+  // because the original would then look like the finished copy.
+  const url = image?.from === render ? image.url : undefined
+  useEffect(() => () => URL.revokeObjectURL(image?.url ?? ''), [image])
 
   // Sharp steps only, so a pinch does not draw the page again for each small change.
   const detail = zoom > 2 ? 3 : zoom > 1 ? 2 : 1
@@ -52,9 +54,10 @@ export function Page({ size, number, zoom, render, drawing, onTap, onDraw, child
     if (!near) return
     let current = true
     const pixels = Math.min(ref.current!.clientWidth / zoom * detail * window.devicePixelRatio, 3000)
-    render(number, pixels / size.width).then((image) => {
-      if (current) setUrl(URL.createObjectURL(image))
-    }, () => {}) // the page stays empty, and reading or saving the document reports the problem
+    render(number, pixels / size.width).then(
+      (blob) => current && setImage({ url: URL.createObjectURL(blob), from: render }),
+      () => current && setImage({ url: '', from: render }),
+    )
     return () => {
       current = false
     }
@@ -99,6 +102,7 @@ export function Page({ size, number, zoom, render, drawing, onTap, onDraw, child
       className={`relative bg-white rounded-sm ${drawing ? 'touch-none cursor-crosshair' : ''}`}
       style={{ aspectRatio: `${size.width} / ${size.height}` }}
     >
+      {url === '' && <p className="absolute inset-0 grid place-content-center text-sm text-black">This page could not be drawn.</p>}
       {near && url && <img src={url} alt={`Page ${number + 1}`} draggable={false} className="absolute inset-0 w-full h-full select-none" />}
       {children}
       {draft && <div className="absolute bg-black/80" style={place(draft, size)} />}
