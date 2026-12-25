@@ -24,3 +24,21 @@
 body {
   @apply bg-background text-foreground antialiased;
 }
+
+:focus-visible,
+.file-label:has(:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@utility button-primary {
+  @apply flex items-center gap-2 px-3 py-2.5 bg-primary text-primary-foreground text-sm font-medium cursor-pointer hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+@utility button-secondary {
+  @apply flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-secondary text-sm font-medium text-muted-foreground cursor-pointer hover:text-foreground hover:bg-secondary;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

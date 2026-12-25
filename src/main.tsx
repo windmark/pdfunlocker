@@ -1,5 +1,6 @@
-import { createRoot } from "react-dom/client";
-import PDFUnlocker from "./components/PDFUnlocker";
-import "./index.css";
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { App } from './App'
+import './index.css'
 
-createRoot(document.getElementById("root")!).render(<PDFUnlocker />);
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
