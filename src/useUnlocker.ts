@@ -5,7 +5,7 @@ export type UnlockResult =
   | { status: 'needs-password' }
   | { status: 'error'; message: string }
 
-export interface UnlockRequest { id: number; file: File; password: string }
+export interface UnlockRequest { id: number; file: File; passwords: string[] }
 export interface UnlockResponse { id: number; result: UnlockResult }
 
 const CRASHED: UnlockResult = { status: 'error', message: 'The PDF engine stopped. Reload the page and try again.' }
@@ -35,10 +35,10 @@ export function useUnlocker() {
     }
   }, [])
 
-  return useCallback((file: File, password: string) => new Promise<UnlockResult>((resolve) => {
+  return useCallback((file: File, passwords: string[]) => new Promise<UnlockResult>((resolve) => {
     if (!worker.current) return resolve(CRASHED)
     const id = nextId.current++
     pending.current.set(id, resolve)
-    worker.current.postMessage({ id, file, password } satisfies UnlockRequest)
+    worker.current.postMessage({ id, file, passwords } satisfies UnlockRequest)
   }), [])
 }

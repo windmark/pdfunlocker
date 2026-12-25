@@ -10,6 +10,7 @@ PDF Unlocker is a web tool that removes the password from PDF files. All work ha
 
 1. Drop PDF files or folders on the page, or click to select files.
 2. Enter the password, if a file needs one. Turn off **Same for all** to enter a different password for each file.
+   The app tries passwords that worked on the next files. It forgets them when you tap **Clear all** or close the page.
 3. Download the files one by one, all together or as a ZIP.
 
 Some files open without a password but block printing or copying. The app removes these restrictions at once.

@@ -18,22 +18,22 @@ const OPEN = { encryption: 'None', text: 'Hello' }
 
 test.each(['rc4-128', 'aes-128', 'aes-256'])('removes the password from a %s file', (method) => {
   const locked = pdf(`encrypt=${method},user-password=secret,owner-password=owner`)
-  expect(unlockPdf(locked, '')).toBeNull()
-  expect(unlockPdf(locked, 'wrong')).toBeNull()
-  expect(read(unlockPdf(locked, 'secret')!)).toEqual(OPEN)
-  expect(read(unlockPdf(locked, 'owner')!)).toEqual(OPEN)
+  expect(unlockPdf(locked, [])).toBeNull()
+  expect(unlockPdf(locked, ['wrong'])).toBeNull()
+  expect(read(unlockPdf(locked, ['wrong', 'secret'])!)).toEqual(OPEN)
+  expect(read(unlockPdf(locked, ['owner'])!)).toEqual(OPEN)
 })
 
 test('removes restrictions without a password', () => {
   const restricted = pdf('encrypt=aes-256,owner-password=owner,permissions=0')
   expect(read(restricted).encryption).not.toBe('None')
-  expect(read(unlockPdf(restricted, '')!)).toEqual(OPEN)
+  expect(read(unlockPdf(restricted, [])!)).toEqual(OPEN)
 })
 
 test('keeps a file that has no password', () => {
-  expect(read(unlockPdf(pdf(''), '')!)).toEqual(OPEN)
+  expect(read(unlockPdf(pdf(''), [])!)).toEqual(OPEN)
 })
 
 test('throws for a file that is not a PDF', () => {
-  expect(() => unlockPdf(new TextEncoder().encode('not a pdf'), '')).toThrow()
+  expect(() => unlockPdf(new TextEncoder().encode('not a pdf'), [])).toThrow()
 })

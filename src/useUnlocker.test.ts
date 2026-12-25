@@ -19,8 +19,8 @@ const file = new File([], 'a.pdf')
 
 test('gives each answer to the request that asked for it', async () => {
   const { result } = renderHook(() => useUnlocker())
-  const first = result.current(file, 'one')
-  const second = result.current(file, 'two')
+  const first = result.current(file, ['one'])
+  const second = result.current(file, ['two'])
   const ids = FakeWorker.last.postMessage.mock.calls.map(([request]) => request.id)
   FakeWorker.last.onmessage!({ data: { id: ids[1], result: { status: 'needs-password' } } })
   FakeWorker.last.onmessage!({ data: { id: ids[0], result: { status: 'error', message: 'x' } } })
@@ -30,8 +30,8 @@ test('gives each answer to the request that asked for it', async () => {
 
 test('answers open and later requests after a crash', async () => {
   const { result } = renderHook(() => useUnlocker())
-  const open = result.current(file, '')
+  const open = result.current(file, [])
   FakeWorker.last.onerror!()
   expect((await open).status).toBe('error')
-  expect((await result.current(file, '')).status).toBe('error')
+  expect((await result.current(file, [])).status).toBe('error')
 })
