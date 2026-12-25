@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type DragEvent } from 'react'
+import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import { Download, Lock, Plus, Unlock, Upload } from 'lucide-react'
 import { download, isPdf, readDrop, uniqueNames, unlockedName } from './files'
 import { FileRow } from './FileRow'
@@ -11,6 +11,7 @@ export interface PdfFile {
   status: 'processing' | 'unlocked' | 'needs-password' | 'error'
   message?: string
   pdf?: Blob
+  brokeSignature?: boolean
 }
 
 export function App() {
@@ -18,15 +19,18 @@ export function App() {
   const [isDragging, setIsDragging] = useState(false)
   const [samePassword, setSamePassword] = useState(true)
   const [notice, setNotice] = useState('')
+  /** Passwords that worked, to try on the next files. Never stored outside this page. */
+  const known = useRef(new Set<string>())
   const unlock = useUnlocker()
 
   const update = (id: string, change: Partial<PdfFile>) =>
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...change } : item)))
 
   /** One file at a time, so a large folder is not in memory all at once. */
-  async function process(batch: PdfFile[], password = '') {
+  async function process(batch: PdfFile[], password?: string) {
     for (const { id, file } of batch) {
-      const result = await unlock(file, password)
+      const result = await unlock(file, password ? [password] : [...known.current])
+      if (password && result.status === 'unlocked') known.current.add(password)
       update(id, result.status === 'needs-password' && password ? { ...result, message: 'Incorrect password' } : result)
     }
   }
@@ -160,7 +164,7 @@ export function App() {
               )}
             </div>
 
-            <button onClick={() => (setItems([]), setNotice(''))} className="button-secondary w-full bg-transparent">Clear all</button>
+            <button onClick={() => (setItems([]), setNotice(''), known.current.clear())} className="button-secondary w-full bg-transparent">Clear all</button>
           </div>
         )}
 

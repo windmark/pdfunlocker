@@ -4,19 +4,23 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import type { UnlockResult } from './useUnlocker'
 
-const unlock = vi.fn<(file: File, password: string) => Promise<UnlockResult>>()
+const unlock = vi.fn<(file: File, passwords: string[]) => Promise<UnlockResult>>()
 vi.mock('./useUnlocker', () => ({ useUnlocker: () => unlock }))
 afterEach(cleanup)
 
 /** Files with "locked" in the name open with "secret". Files with "bad" in the name are broken. */
-unlock.mockImplementation(async (file, password) => {
+unlock.mockImplementation(async (file, passwords) => {
   if (file.name.includes('bad')) return { status: 'error', message: 'no objects found' }
-  if (file.name.includes('locked') && password !== 'secret') return { status: 'needs-password' }
-  return { status: 'unlocked', pdf: new Blob() }
+  if (file.name.includes('locked') && !passwords.includes('secret')) return { status: 'needs-password' }
+  return { status: 'unlocked', pdf: new Blob(), brokeSignature: file.name.includes('signed') }
 })
 
 function select(...names: string[]) {
   render(<App />)
+  add(...names)
+}
+
+function add(...names: string[]) {
   fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: names.map((name) => new File([], name)) } })
 }
 
@@ -71,4 +75,22 @@ test('takes drops anywhere on the page while the list is shown', async () => {
   await screen.findByText('Unlocked')
   fireEvent.drop(screen.getByRole('main'), { dataTransfer: { items: [], files: [new File([], 'b.pdf')] } })
   expect(await screen.findByText('b.pdf')).toBeTruthy()
+})
+
+test('tries a password that worked on the next files, until the list is cleared', async () => {
+  select('locked1.pdf')
+  await screen.findByText('1 file requires a password')
+  submit('Password for locked1.pdf', 'secret')
+  await screen.findByText('Unlocked')
+  add('locked2.pdf')
+  await waitFor(() => expect(screen.getAllByText('Unlocked')).toHaveLength(2))
+  fireEvent.click(screen.getByText('Clear all'))
+  add('locked3.pdf')
+  expect(await screen.findByText('Password required')).toBeTruthy()
+})
+
+test('warns when a signature is no longer valid', async () => {
+  select('signed.pdf', 'a.pdf')
+  await waitFor(() => expect(screen.getAllByText('Unlocked')).toHaveLength(2))
+  expect(screen.getAllByText(/^This file was signed/)).toHaveLength(1)
 })

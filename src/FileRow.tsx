@@ -1,4 +1,4 @@
-import { AlertCircle, Check, Download, Loader2, Lock } from 'lucide-react'
+import { AlertCircle, Check, Download, Loader2, Lock, TriangleAlert } from 'lucide-react'
 import type { PdfFile } from './App'
 import { formatSize } from './files'
 import { PasswordForm } from './PasswordForm'
@@ -41,6 +41,12 @@ export function FileRow({ item, onPassword, onDownload }: Props) {
           </button>
         )}
       </div>
+      {item.brokeSignature && (
+        <p className="flex gap-2 text-xs text-warning">
+          <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden />
+          This file was signed. The signature is not valid in the unlocked copy, so keep the original.
+        </p>
+      )}
       {onPassword && item.status === 'needs-password' && (
         <PasswordForm label={`Password for ${name}`} error={item.message} onSubmit={onPassword} />
       )}
