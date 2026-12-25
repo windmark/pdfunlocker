@@ -4,7 +4,7 @@ Rules and a project map for coding agents and human contributors. Read this file
 
 ## Project
 
-PDF Unlocker is a static web app that removes the password from PDF files. There is no backend.
+PDF Unlocker is a static web app that removes the password from PDF files and redacts private details. There is no backend.
 
 Stack: TypeScript, React, Tailwind CSS, [MuPDF.js](https://mupdfjs.readthedocs.io), JSZip, Vite, Vitest, ESLint.
 
@@ -26,12 +26,17 @@ Run lint, typecheck, test and build before you open a pull request. CI runs the 
 | Path | Contents |
 |---|---|
 | `src/main.tsx` | Entry point |
-| `src/App.tsx` | The page, the file list and its state |
+| `src/App.tsx` | The page, the file list, its state and the Unlock and Redact modes |
 | `src/FileRow.tsx` | One file in the list |
 | `src/PasswordForm.tsx` | Password field, for one file or for all files |
-| `src/files.ts` | Dropped files and folders, file names, downloads |
-| `src/useUnlocker.ts` | Starts the worker and matches answers to requests |
-| `src/worker.ts` | Web worker around `unlock.ts` |
+| `src/files.ts` | Dropped files and folders, file names, downloads, share sheet |
+| `src/Redactor.tsx` | The redaction view: suggestions, tap, find, draw, check, done |
+| `src/redaction.ts` | The saved work on one file, with undo |
+| `src/Page.tsx`, `src/ZoomArea.tsx` | One drawn page, and scroll and pinch zoom around the pages |
+| `src/details.ts` | Splits text into words and details, with the search patterns. Pure code. |
+| `src/redact.ts` | Reads, draws and redacts a PDF with MuPDF, and checks the result |
+| `src/useEngine.ts` | Starts the worker and matches answers to requests |
+| `src/worker.ts`, `src/engine.ts` | Web worker and the functions it offers |
 | `src/unlock.ts` | Removes the encryption with MuPDF |
 | `src/index.css` | Tailwind theme and shared button styles |
 | `.github/workflows/ci.yml` | CI and GitHub Pages deploy |
@@ -44,9 +49,10 @@ Run lint, typecheck, test and build before you open a pull request. CI runs the 
 4. Do not add options, abstractions or configuration that no task needs.
 5. Keep all paths relative. GitHub Pages serves the app under `/pdfunlocker/`.
 6. Free MuPDF objects with `destroy()` in a `finally` block. The browser does not free wasm memory for you.
-7. Add a small test for new logic. Test `unlock.ts` with real encrypted files, not with a mock.
-8. Mark a known limit with a comment in this form: `shortcut: <the limit>, <when to upgrade>`.
-9. Write comments only to explain why. The code shows what.
+7. Add a small test for new logic. Test `unlock.ts` and `redact.ts` with real files, not with a mock.
+8. Redaction must delete content, not cover it. Never remove the check at the end of `redactPdf`. Add a test for each new place where text can hide.
+9. Mark a known limit with a comment in this form: `shortcut: <the limit>, <when to upgrade>`.
+10. Write comments only to explain why. The code shows what.
 
 ## Writing rules
 
