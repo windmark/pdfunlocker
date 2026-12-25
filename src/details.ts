@@ -1,7 +1,7 @@
 /** Finds private details in the text of a PDF. Pure code, so the tests need no PDF. */
 
 export type Rect = [x0: number, y0: number, x1: number, y1: number]
-export type Kind = 'name' | 'address' | 'iban' | 'contact' | 'number' | 'amount' | 'date' | 'drawn'
+export type Kind = 'name' | 'address' | 'iban' | 'contact' | 'number' | 'amount' | 'date' | 'picture' | 'drawn'
 
 export interface Line {
   page: number
@@ -23,8 +23,10 @@ export interface Token {
   text: string
   kind?: Kind
   box: Rect
-  /** Missing for a box that the user drew. */
+  /** Missing for a picture and for a box that the user drew. */
   core?: Rect
+  /** Set for a part of an ID card, see idcard.ts. */
+  part?: { field: string; card: Rect }
 }
 
 export const KINDS: Record<Kind, string> = {
@@ -35,6 +37,7 @@ export const KINDS: Record<Kind, string> = {
   number: 'Reference number',
   amount: 'Amount',
   date: 'Date',
+  picture: 'Picture',
   drawn: 'Drawn box',
 }
 
@@ -46,7 +49,7 @@ const IBAN_LENGTH = Object.fromEntries((
 ).split(' ').map((entry) => [entry.slice(0, 2), Number(entry.slice(2))]))
 const WORD = String.raw`[\p{Lu}][\p{L}'’-]+`
 const LABEL = new RegExp(
-  String.raw`(?:(?:kunden|vertrags|vertragskonto|rechnungs|mitglieds|versicherungs|versicherten|personal|zähler|buchungs|auftrags|angebots|bestell|konto|sozialversicherungs|steuer|steuer-?ident|beleg|referenz|aktenzeichen|ausweis)[\p{L}]*[ -]?(?:nummer|nr\.?|id\b|identifikationsnummer)|(?:customer|account|contract|invoice|member|policy|order|reference|tax|personnel|passport)[ -]?(?:number|no\.?|id\b)|idnr\.?|steuer-?id\b|aktenzeichen|vertragskonto)[ :.]*`, 'giu')
+  String.raw`(?:(?:kunden|vertrags|vertragskonto|rechnungs|mitglieds|versicherungs|versicherten|personal|pers\.?[ -]?|zähler|buchungs|auftrags|angebots|bestell|konto|sozialversicherungs|steuer|steuer-?ident|beleg|referenz|aktenzeichen|ausweis)[\p{L}]*[ -]?(?:nummer|nr\.?|id\b|identifikationsnummer)|(?:customer|account|contract|invoice|member|policy|order|reference|tax|personnel|passport)[ -]?(?:number|no\.?|id\b)|(?:angebot|rechnung|auftrag|bestellung|vertrag|quote|invoice)s?[ -]?(?:nr\.?|no\.)|idnr\.?|steuer-?id\b|aktenzeichen|vertragskonto)[ :.]*`, 'giu')
 const VALUE = /[\p{Lu}]{0,4}[-/]?\d[\d\p{Lu}./-]*(?: [\d\p{Lu}./-]*\d[\d\p{Lu}./-]*)*/uy
 
 const PATTERNS: [Kind, RegExp][] = [
@@ -135,7 +138,7 @@ function lineToTheRight(lines: Line[], from: Line): Line | undefined {
   return right.sort((a, b) => a.boxes[0][0] - b.boxes[0][0])[0]
 }
 
-const union = (rects: Rect[]): Rect => [
+export const union = (rects: Rect[]): Rect => [
   Math.min(...rects.map((r) => r[0])), Math.min(...rects.map((r) => r[1])), Math.max(...rects.map((r) => r[2])), Math.max(...rects.map((r) => r[3])),
 ]
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -216,17 +219,17 @@ const squash = (text: string) => text.toLowerCase().replace(/\s/g, '')
 export const shape = (text: string) => text.replace(/\d/g, '#')
 
 export const sameText = (tokens: Token[], token: Token) =>
-  token.kind === 'drawn' ? [token] : tokens.filter((t) => t.kind !== 'drawn' && squash(t.text) === squash(token.text))
+  !token.core ? [token] : tokens.filter((t) => t.core && squash(t.text) === squash(token.text))
 
 /** Numbers that are written in the same way, for example "#### ####". */
 export const sameShape = (tokens: Token[], token: Token) =>
-  token.kind !== 'drawn' && /\d{2}/.test(token.text) ? tokens.filter((t) => shape(t.text) === shape(token.text)) : []
+  token.core && /\d{2}/.test(token.text) ? tokens.filter((t) => shape(t.text) === shape(token.text)) : []
 
 /** Finds a text in each line. Ignores spaces and upper case, and matches parts of words. */
 export function find(tokens: Token[], query: string): Token[] {
   const wanted = squash(query)
   if (!wanted) return []
-  const lines = Map.groupBy(tokens.filter((t) => t.kind !== 'drawn'), (t) => t.line)
+  const lines = Map.groupBy(tokens.filter((t) => t.core), (t) => t.line)
   return [...lines.values()].flatMap((line) => {
     const text = line.map((t) => squash(t.text)).join('')
     const hits: number[] = []
