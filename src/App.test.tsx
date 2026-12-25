@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+import 'fake-indexeddb/auto'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import type { Rect, Token } from './details'
+import { load, save } from './storage'
 import { draw } from './testing'
 import type { Engine } from './useEngine'
 
@@ -31,7 +33,11 @@ beforeEach(() => {
   engine.redact.mockClear()
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
 })
-afterEach(cleanup)
+afterEach(async () => {
+  cleanup()
+  history.replaceState(null, '')
+  await save(await load(), [])
+})
 
 function select(...names: string[]) {
   render(<App />)
@@ -194,7 +200,7 @@ test('keeps the work on each file in the list and offers only finished files', a
 
   press('Clear all')
   expect(screen.getByText('a.pdf')).toBeTruthy()
-  press('Clear all and lose the redactions?')
+  press('Clear all and lose your changes?')
   expect(screen.queryByText('a.pdf')).toBeNull()
 })
 
@@ -276,4 +282,54 @@ test('a type that was not recognised can be picked by hand', async () => {
   press('Tax assessment')
   press(/^Landlord/)
   expect(screen.getByText(/^Not found: Tax numbers/)).toBeTruthy()
+})
+
+/** Closes the page and opens it again. */
+async function reload() {
+  await save([], []) // waits for the writes before it
+  cleanup()
+  render(<App />)
+}
+
+test('a reload keeps the files, the open one and its redactions, but no password', async () => {
+  await redactFirst('a.pdf', 'locked.pdf')
+  fireEvent.click(await screen.findByText('Nothing redacted yet'))
+  await pickThree()
+  await reload()
+  expect(await screen.findByText('3 details will be redacted')).toBeTruthy()
+  press('Undo')
+  expect(screen.getByText('2 details will be redacted')).toBeTruthy()
+  press('Check 2')
+  press('Skip the check and finish')
+  await screen.findByText('Your copy is ready')
+  await reload()
+  expect(await screen.findByText('Your copy is ready')).toBeTruthy()
+  press('Back to the files')
+  expect(await screen.findByText('2 redacted')).toBeTruthy()
+  submit('Password for locked.pdf', 'secret')
+  expect(await screen.findByText('Nothing redacted yet')).toBeTruthy()
+  const saved = await load()
+  expect(saved.map(({ name }) => name)).toEqual(['a.pdf', 'locked.pdf'])
+  expect(await saved[0].redaction!.result!.text()).toBe('redacted')
+  expect(JSON.stringify(saved)).not.toContain('secret')
+})
+
+test('removes one file, and asks first when it has changes', async () => {
+  await redactFirst('a.pdf', 'b.pdf')
+  await waitFor(() => expect(screen.getAllByText('Nothing redacted yet')).toHaveLength(2))
+  fireEvent.click(screen.getByText('a.pdf'))
+  await pickThree()
+  press('Back to the files')
+  await screen.findByText('b.pdf')
+  press('Remove b.pdf')
+  expect(screen.queryByText('b.pdf')).toBeNull()
+  press('Remove a.pdf')
+  press('Keep')
+  expect(screen.getByText('a.pdf')).toBeTruthy()
+  press('Remove a.pdf')
+  press('Remove')
+  expect(screen.queryByText('a.pdf')).toBeNull()
+  await reload()
+  expect(await load()).toEqual([])
+  expect(screen.getByText('Drop your PDFs or photos here')).toBeTruthy()
 })
