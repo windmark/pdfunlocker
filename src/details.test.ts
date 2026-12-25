@@ -49,6 +49,24 @@ test('checks the control digits and the length of an IBAN', () => {
   expect(found('IBAN:DE89370400440532013000 BIC COBADEFFXXX')).toEqual(['iban: DE89370400440532013000'])
 })
 
+test('finds an IBAN in any form', () => {
+  const ibans = (...texts: string[]) => found(...texts).filter((t) => t.startsWith('iban')).map((t) => t.slice(6))
+  expect(ibans('Bank IBAN de89 3704 0044 0532 0130 00.')).toEqual(['de89 3704 0044 0532 0130 00'])
+  expect(ibans('Konto PL61 1090 1014 0000 0712 1981 2874 und mehr')).toEqual(['PL61 1090 1014 0000 0712 1981 2874'])
+  expect(ibans('Bitte zahlen Sie auf DE89 3704 0044', '0532 0130 00 bis Freitag')).toEqual(['DE89 3704 0044', '0532 0130 00'])
+  expect(ibans('IBAN: DE12 XXXX XXXX XXXX XX34 56')).toEqual(['DE12 XXXX XXXX XXXX XX34 56'])
+  expect(ibans('IBAN DE89 3704 0044 0532 0130 01')).toEqual(['DE89 3704 0044 0532 0130 01'])
+  expect(ibans('Artikel DE89 3704 0044 0532 0130 01', 'IBAN des Kontos', 'Der 12. Tag')).toEqual([])
+})
+
+test('finds an IBAN with one box for each character', () => {
+  const boxes = [...'DE89370400440532013000'].map((char, i): Line => {
+    const box: [number, number, number, number] = [i * 14, 0, i * 14 + 6, 10]
+    return { page: 0, block: i, chars: [char], boxes: [box], cores: [box] }
+  })
+  expect(toTokens(boxes).filter((t) => t.kind === 'iban')).toHaveLength(22)
+})
+
 test('keeps all other text as single words and loses no character', () => {
   const text = 'Kontakt:max@example.com, bitte'
   expect(toTokens(lines(text)).map((t) => t.text)).toEqual(['Kontakt:', 'max@example.com', ',', 'bitte'])
