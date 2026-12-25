@@ -1,6 +1,8 @@
 export const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
 
-export const outputName = (name: string, change: 'unlocked' | 'redacted') => `${name.replace(/\.pdf$/i, '')}_${change}.pdf`
+export const isPhoto = (file: File) => file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(file.name)
+
+export const outputName = (name: string, change: 'unlocked' | 'redacted') => `${name.replace(/\.(pdf|jpe?g|png|webp|heic)$/i, '')}_${change}.pdf`
 
 /** Adds a number to repeated names. A ZIP keeps only the last of two files with the same name. */
 export function uniqueNames(names: string[]): string[] {

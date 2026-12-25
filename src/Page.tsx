@@ -20,7 +20,9 @@ export const place = ([x0, y0, x1, y1]: Rect, { width, height }: PageSize) => ({
 /** The token at a point, or the closest one that a finger could have meant. */
 export function tokenAt(tokens: Token[], x: number, y: number, reach: number): Token | undefined {
   const distance = ({ box: [x0, y0, x1, y1] }: Token) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1))
-  const closest = tokens.reduce<Token | undefined>((best, t) => (!best || distance(t) < distance(best) ? t : best), undefined)
+  // Text can stand inside a picture, so the smaller one wins.
+  const area = ({ box: [x0, y0, x1, y1] }: Token) => (x1 - x0) * (y1 - y0)
+  const closest = tokens.toSorted((a, b) => distance(a) - distance(b) || area(a) - area(b))[0]
   return closest && distance(closest) <= reach ? closest : undefined
 }
 
