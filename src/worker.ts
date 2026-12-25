@@ -1,18 +1,20 @@
-import type { UnlockRequest, UnlockResponse } from './useUnlocker'
+import type { Request, Response } from './useEngine'
 
 // A dynamic import, so onmessage exists before the wasm file has loaded and no message gets lost.
-const engine = import('./unlock')
+const loading = import('./engine')
+let queue: Promise<unknown> = Promise.resolve()
 
-self.onmessage = async ({ data: { id, file, passwords } }: MessageEvent<UnlockRequest>) => {
-  let result: UnlockResponse['result']
+async function run({ id, method, args }: Request): Promise<Response> {
   try {
-    const { unlockPdf } = await engine
-    const unlocked = unlockPdf(new Uint8Array(await file.arrayBuffer()), passwords)
-    result = unlocked
-      ? { status: 'unlocked', pdf: new Blob([unlocked.bytes], { type: 'application/pdf' }), brokeSignature: unlocked.brokeSignature }
-      : { status: 'needs-password' }
+    const { engine } = await loading
+    const call = engine[method] as (...args: unknown[]) => Promise<unknown>
+    return { id, value: await call(...args) }
   } catch (error) {
-    result = { status: 'error', message: `Could not be read: ${error instanceof Error ? error.message : error}` }
+    return { id, error: error instanceof Error ? error.message : String(error) }
   }
-  self.postMessage({ id, result } satisfies UnlockResponse)
+}
+
+// One at a time, because the calls share the open document.
+self.onmessage = ({ data }: MessageEvent<Request>) => {
+  queue = queue.then(() => run(data)).then((response) => self.postMessage(response))
 }

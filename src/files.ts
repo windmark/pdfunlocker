@@ -1,6 +1,6 @@
 export const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
 
-export const unlockedName = (name: string) => `${name.replace(/\.pdf$/i, '')}_unlocked.pdf`
+export const outputName = (name: string, change: 'unlocked' | 'redacted') => `${name.replace(/\.pdf$/i, '')}_${change}.pdf`
 
 /** Adds a number to repeated names. A ZIP keeps only the last of two files with the same name. */
 export function uniqueNames(names: string[]): string[] {
@@ -54,4 +54,15 @@ export function download(blob: Blob, name: string) {
   link.click()
   // Safari reads the blob after the click, so do not revoke the URL at once.
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+/** Opens the share sheet of the phone, which can also save to Files. Downloads where there is none. */
+export async function share(blob: Blob, name: string) {
+  const data = { files: [new File([blob], name, { type: blob.type })] }
+  if (!matchMedia('(pointer: coarse)').matches || !navigator.canShare?.(data)) return download(blob, name)
+  try {
+    await navigator.share(data)
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') download(blob, name) // the user closing the sheet is fine
+  }
 }

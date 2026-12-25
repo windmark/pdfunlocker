@@ -51,7 +51,7 @@ test('tells when it breaks a signature', () => {
 
 test('returns a file without encryption unchanged, so its signature stays valid', () => {
   const file = signed('', false)
-  expect(unlockPdf(file, [])).toEqual({ bytes: file, brokeSignature: false })
+  expect(unlockPdf(file, [])).toEqual({ bytes: file, wasEncrypted: false, brokeSignature: false })
 })
 
 test('throws for a file that is not a PDF', () => {

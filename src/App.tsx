@@ -1,9 +1,11 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import { Download, Lock, Plus, Unlock, Upload } from 'lucide-react'
-import { download, isPdf, readDrop, uniqueNames, unlockedName } from './files'
+import { download, isPdf, outputName, readDrop, uniqueNames } from './files'
 import { FileRow } from './FileRow'
 import { PasswordForm } from './PasswordForm'
-import { useUnlocker } from './useUnlocker'
+import { Redactor } from './Redactor'
+import { isDraft, type Redaction } from './redaction'
+import { useEngine } from './useEngine'
 
 export interface PdfFile {
   id: string
@@ -11,8 +13,19 @@ export interface PdfFile {
   status: 'processing' | 'unlocked' | 'needs-password' | 'error'
   message?: string
   pdf?: Blob
+  wasEncrypted?: boolean
   brokeSignature?: boolean
+  redaction?: Redaction
 }
+
+type Mode = 'unlock' | 'redact'
+
+const resultOf = ({ file, pdf, redaction }: PdfFile) =>
+  redaction?.result ? { name: outputName(file.name, 'redacted'), pdf: redaction.result } : { name: outputName(file.name, 'unlocked'), pdf: pdf! }
+
+/** An unfinished file has no download, so nobody shares it by accident. */
+export const canSave = ({ status, redaction }: PdfFile, redacting: boolean) =>
+  status === 'unlocked' && (redacting ? !!redaction?.result : !isDraft(redaction))
 
 export function App() {
   const [items, setItems] = useState<PdfFile[]>([])
@@ -21,17 +34,42 @@ export function App() {
   const [notice, setNotice] = useState('')
   /** Passwords that worked, to try on the next files. Never stored outside this page. */
   const known = useRef(new Set<string>())
-  const unlock = useUnlocker()
+  const engine = useEngine()
+  const [mode, setMode] = useState<Mode>('unlock')
+  const [openId, setOpenId] = useState<string>()
+  const [confirmClear, setConfirmClear] = useState(false)
 
-  const update = (id: string, change: Partial<PdfFile>) =>
-    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...change } : item)))
+  // Swiping back must return to the list. Without an own history entry it would leave the page and lose everything.
+  useEffect(() => {
+    const close = () => setOpenId(undefined)
+    window.addEventListener('popstate', close)
+    return () => window.removeEventListener('popstate', close)
+  }, [])
+  function openFile(id: string) {
+    setConfirmClear(false)
+    history.pushState(null, '')
+    setOpenId(id)
+  }
+
+  const update = useCallback((id: string, change: Partial<PdfFile>) =>
+    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...change } : item))), [])
+  const setRedaction = useCallback((redaction: Redaction) => openId && update(openId, { redaction }), [openId, update])
 
   /** One file at a time, so a large folder is not in memory all at once. */
   async function process(batch: PdfFile[], password?: string) {
+    const only = items.length + (password ? 0 : batch.length) === 1
     for (const { id, file } of batch) {
-      const result = await unlock(file, password ? [password] : [...known.current])
-      if (password && result.status === 'unlocked') known.current.add(password)
-      update(id, result.status === 'needs-password' && password ? { ...result, message: 'Incorrect password' } : result)
+      try {
+        const unlocked = await engine.unlock(file, password ? [password] : [...known.current])
+        if (!unlocked) update(id, { status: 'needs-password', message: password && 'Incorrect password' })
+        else {
+          if (password) known.current.add(password)
+          update(id, { ...unlocked, status: 'unlocked' })
+          if (only && mode === 'redact') openFile(id)
+        }
+      } catch (error) {
+        update(id, { status: 'error', message: `Could not be read: ${(error as Error).message}` })
+      }
     }
   }
 
@@ -40,6 +78,7 @@ export function App() {
     if (unreadable) setNotice(`${unreadable} ${unreadable === 1 ? 'item' : 'items'} could not be read.`)
     else setNotice(added.length ? '' : 'No PDF files found.')
     setItems((prev) => [...prev, ...added])
+    setConfirmClear(false)
     process(added)
   }
 
@@ -55,7 +94,16 @@ export function App() {
     add(files, unreadable)
   }
 
-  const unlocked = items.flatMap(({ file, pdf }) => (pdf ? [{ name: unlockedName(file.name), pdf }] : []))
+  function clear() {
+    if (!confirmClear && items.some((item) => item.redaction?.hidden.length)) return setConfirmClear(true)
+    setItems([])
+    setNotice('')
+    setConfirmClear(false)
+    known.current.clear()
+  }
+
+  const redacting = mode === 'redact'
+  const ready = items.filter((item) => canSave(item, redacting)).map(resultOf)
   const locked = items.filter((item) => item.status === 'needs-password')
   const done = items.filter((item) => item.status !== 'processing').length
   const isProcessing = done < items.length
@@ -63,15 +111,34 @@ export function App() {
 
   function downloadAll() {
     // Browsers drop downloads that start at the same moment.
-    unlocked.forEach(({ name, pdf }, i) => setTimeout(() => download(pdf, name), i * 150))
+    ready.forEach(({ name, pdf }, i) => setTimeout(() => download(pdf, name), i * 150))
   }
 
   async function downloadZip() {
     const { default: JSZip } = await import('jszip')
     const zip = new JSZip()
-    const names = uniqueNames(unlocked.map(({ name }) => name))
-    unlocked.forEach(({ pdf }, i) => zip.file(names[i], pdf))
-    download(await zip.generateAsync({ type: 'blob' }), 'unlocked_pdfs.zip')
+    const names = uniqueNames(ready.map(({ name }) => name))
+    ready.forEach(({ pdf }, i) => zip.file(names[i], pdf))
+    download(await zip.generateAsync({ type: 'blob' }), 'pdfs.zip')
+  }
+
+  const open = items.find((item) => item.id === openId)
+  if (open?.pdf) {
+    const next = items.find((item) => item.id !== openId && item.status === 'unlocked' && !item.redaction?.result)
+    return (
+      <Redactor
+        key={open.id}
+        id={open.id}
+        name={open.file.name}
+        outputName={outputName(open.file.name, 'redacted')}
+        pdf={open.pdf}
+        redaction={open.redaction}
+        engine={engine}
+        onChange={setRedaction}
+        onBack={() => history.back()}
+        onNext={next && (() => setOpenId(next.id))}
+      />
+    )
   }
 
   return (
@@ -83,12 +150,24 @@ export function App() {
       className="min-h-dvh flex flex-col items-center justify-center p-6"
     >
       <main className="w-full max-w-lg animate-fade-in">
-        <header className="text-center mb-10">
+        <header className="text-center mb-8">
           <div className="inline-flex p-4 rounded-2xl bg-secondary mb-6">
-            {unlocked.length ? <Unlock className="w-8 h-8 text-primary" /> : <Lock className="w-8 h-8 text-muted-foreground" />}
+            {ready.length ? <Unlock className="w-8 h-8 text-primary" /> : <Lock className="w-8 h-8 text-muted-foreground" />}
           </div>
           <h1 className="text-3xl font-semibold tracking-tight mb-2">PDF Unlocker</h1>
-          <p className="text-muted-foreground">Remove password protection from PDFs</p>
+          <p className="text-muted-foreground">{redacting ? 'Black out private details in PDFs' : 'Remove password protection from PDFs'}</p>
+          <div className="inline-flex mt-5 p-0.5 rounded-xl bg-secondary">
+            {([['unlock', 'Unlock'], ['redact', 'Redact']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                onClick={() => setMode(value)}
+                aria-pressed={mode === value}
+                className={`min-h-10 px-4 rounded-[10px] text-sm font-medium cursor-pointer ${mode === value ? 'bg-border' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </header>
 
         {!items.length ? (
@@ -120,7 +199,12 @@ export function App() {
                   key={item.id}
                   item={item}
                   onPassword={shared ? undefined : (password) => process([item], password)}
-                  onDownload={() => item.pdf && download(item.pdf, unlockedName(item.file.name))}
+                  redacting={redacting}
+                  onRedact={() => openFile(item.id)}
+                  onDownload={() => {
+                    const { name, pdf } = resultOf(item)
+                    download(pdf, name)
+                  }}
                 />
               ))}
             </ul>
@@ -153,18 +237,18 @@ export function App() {
                 <Plus className="w-4 h-4" />
                 Add more
               </label>
-              {unlocked.length > 1 && !isProcessing && (
+              {ready.length > 1 && !isProcessing && (
                 <div className="flex gap-px">
                   <button onClick={downloadAll} className="button-primary rounded-l-xl">
                     <Download className="w-4 h-4" />
-                    Download all ({unlocked.length})
+                    Download all ({ready.length})
                   </button>
                   <button onClick={downloadZip} aria-label="Download all as ZIP" className="button-primary rounded-r-xl">ZIP</button>
                 </div>
               )}
             </div>
 
-            <button onClick={() => (setItems([]), setNotice(''), known.current.clear())} className="button-secondary w-full bg-transparent">Clear all</button>
+            <button onClick={clear} className="button-secondary w-full bg-transparent">{confirmClear ? 'Clear all and lose the redactions?' : 'Clear all'}</button>
           </div>
         )}
 

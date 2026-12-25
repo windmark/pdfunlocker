@@ -31,7 +31,7 @@ function readLines(page: mupdf.PDFPage, number: number, firstBlock: number): Lin
       const ys = [quad[1], quad[3], quad[5], quad[7]]
       const all: Rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
       line.chars.push(char.length === 1 ? char : '\uFFFD') // one entry for each box
-      line.boxes.push(horizontal ? [all[0], origin[1] - 0.82 * size, all[2], origin[1] + 0.22 * size] : all)
+      line.boxes.push(horizontal ? [all[0], origin[1] - 0.82 * size, all[2], origin[1] + 0.25 * size] : all)
       line.cores.push(horizontal ? [all[0], origin[1] - 0.5 * size, all[2], origin[1] - 0.1 * size] : all)
     },
   })

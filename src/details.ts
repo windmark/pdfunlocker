@@ -49,7 +49,7 @@ const IBAN_LENGTH: Record<string, number> = {
 }
 const WORD = String.raw`[\p{Lu}][\p{L}'’-]+`
 const LABEL = new RegExp(
-  String.raw`(?:(?:kunden|vertrags|vertragskonto|rechnungs|mitglieds|versicherungs|versicherten|personal|zähler|buchungs|auftrags|konto|sozialversicherungs|steuer|steuer-?ident|beleg|referenz|aktenzeichen|ausweis)[\p{L}]*[ -]?(?:nummer|nr\.?|id\b|identifikationsnummer)|(?:customer|account|contract|invoice|member|policy|order|reference|tax|personnel|passport)[ -]?(?:number|no\.?|id\b)|idnr\.?|steuer-?id\b|aktenzeichen|vertragskonto)[ :.]*`, 'giu')
+  String.raw`(?:(?:kunden|vertrags|vertragskonto|rechnungs|mitglieds|versicherungs|versicherten|personal|zähler|buchungs|auftrags|angebots|bestell|konto|sozialversicherungs|steuer|steuer-?ident|beleg|referenz|aktenzeichen|ausweis)[\p{L}]*[ -]?(?:nummer|nr\.?|id\b|identifikationsnummer)|(?:customer|account|contract|invoice|member|policy|order|reference|tax|personnel|passport)[ -]?(?:number|no\.?|id\b)|idnr\.?|steuer-?id\b|aktenzeichen|vertragskonto)[ :.]*`, 'giu')
 const VALUE = /[\p{Lu}]{0,4}[-/]?\d[\d\p{Lu}./-]*(?: [\d\p{Lu}./-]*\d[\d\p{Lu}./-]*)*/uy
 
 const PATTERNS: [Kind, RegExp][] = [
@@ -57,7 +57,7 @@ const PATTERNS: [Kind, RegExp][] = [
   ['date', /(?<![\d.])\d{1,2}\. ?\d{1,2}\. ?(?:\d{4}|\d{2})(?![\d.])|(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)|(?<![\d/])\d{1,2}\/\d{1,2}\/\d{2,4}(?![\d/])|(?<!\d)\d{1,2}\. (?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember) \d{4}/giu],
   ['contact', /(?<![\d.,/-])(?:\+|00)[1-9]\d{0,2}[ (/.-]*\d[\d ()/.-]{5,}\d|(?<![\d.,/-])\(?0[1-9]\d{1,4}\)?[ /-]{1,3}\d[\d /-]{3,}\d|(?<![\d.,/-])01[5-7]\d{8,9}(?!\d)/gu],
   ['amount', /(?:€|EUR|\$|£|CHF|SEK) ?\d[\d.,']*\d|(?<![\d.,])\d{1,3}(?:[. ]\d{3})*,\d{2}(?!\d)(?: ?(?:€|EUR|CHF|SEK|kr))?|(?<![\d.,])\d[\d.,]* ?(?:€|EUR|CHF|SEK|kr)(?!\p{L})/gu],
-  ['address', new RegExp(String.raw`(?:${WORD} |(?:Am|An|Auf|Im|In|Zur|Zum|Alte|Neue)(?: de[rmn])? )?[\p{L}-]*(?:straße|strasse|str\.|weg|platz|allee|gasse|ring|damm|ufer|hof|steig|berg) ?\d+ ?[a-z]?(?![\p{L}\d])`, 'giu')],
+  ['address', new RegExp(String.raw`(?:${WORD}[ -])?(?:Straße|Strasse|Str\.|Weg|Platz|Allee|Gasse|Ring|Damm|Ufer|Hof) \d+ ?[a-z]?(?![\p{L}\d])|(?<![\p{L}])(?:(?:Am|An der|Auf dem|Im|In der|Zur|Zum) )?\p{Lu}[\p{L}-]*(?:straße|strasse|str\.|weg|platz|allee|gasse|ring|damm|ufer|hof|steig|berg) ?\d+ ?[a-z]?(?![\p{L}\d])`, 'gu')],
   ['address', /(?<![\d.,])(?:D-)?\d{5} [\p{Lu}][\p{L}.-]+(?: (?:am|an der|im|ob der)? ?[\p{Lu}][\p{L}.-]+)?/gu],
   ['address', new RegExp(String.raw`(?<!\d)\d{1,4} (?:${WORD} ){1,2}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Drive)\b`, 'gu')],
   ['name', new RegExp(String.raw`(?<=(?:^|[^\p{L}])(?:Herrn?|Frau|Mr\.?|Mrs\.?|Ms\.?) (?:Dr\. |Prof\. )*)${WORD}(?: ${WORD}){0,2}`, 'gu')],

@@ -18,6 +18,7 @@ test('finds the details of a German invoice', () => {
     '86150 Augsburg',
     'Kundennummer: 4471 9920',
     'Vertragskonto\t2206 8153',
+    'Angebotsnummer\tAN-2026-1187',
     'Rechnung vom 03.12.2026',
     'Sehr geehrter Herr Mustermann,',
     'wir buchen 1.184,20 EUR von DE89 3704 0044 0532 0130 00 ab.',
@@ -25,10 +26,16 @@ test('finds the details of a German invoice', () => {
   )).toEqual([
     'address: Werkstraße 1', 'address: 80331 München',
     'name: Max Mustermann', 'address: Musterweg 12a', 'address: 86150 Augsburg',
-    'number: 4471 9920', 'number: 2206 8153', 'date: 03.12.2026', 'name: Mustermann',
+    'number: 4471 9920', 'number: 2206 8153', 'number: AN-2026-1187', 'date: 03.12.2026', 'name: Mustermann',
     'amount: 1.184,20 EUR', 'iban: DE89 3704 0044 0532 0130 00',
     'contact: max.mustermann@example.com', 'contact: 0821 5550123', 'contact: +49 821 5550123',
   ])
+})
+
+test('finds the usual forms of a street', () => {
+  for (const street of ['Berliner Straße 12', 'Industriestraße 14', 'Hauptstr. 3 b', 'Am Mühlberg 7', 'Karl-Marx-Allee 100']) {
+    expect(found(`Das Objekt ${street}, Hinterhaus`)).toEqual([`address: ${street}`])
+  }
 })
 
 test('leaves ordinary text alone', () => {
