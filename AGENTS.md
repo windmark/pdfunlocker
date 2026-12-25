@@ -34,8 +34,7 @@ Run lint, typecheck, test and build before you open a pull request. CI runs the 
 | `src/worker.ts` | Web worker around `unlock.ts` |
 | `src/unlock.ts` | Removes the encryption with MuPDF |
 | `src/index.css` | Tailwind theme and shared button styles |
-| `Dockerfile`, `nginx.conf` | Docker image |
-| `.github/workflows/ci.yml` | CI, GitHub Pages deploy and Docker image |
+| `.github/workflows/ci.yml` | CI and GitHub Pages deploy |
 
 ## Code rules
 
@@ -43,7 +42,7 @@ Run lint, typecheck, test and build before you open a pull request. CI runs the 
 2. Never send a file, a file name or a password over the network. Do not load fonts, scripts or images from other hosts.
 3. Use what exists first: code in this repo, then the platform, then an installed dependency. Add a dependency only when it replaces much more code than a few lines.
 4. Do not add options, abstractions or configuration that no task needs.
-5. Keep all paths relative. The same build runs under `/pdfunlocker/` on GitHub Pages and under `/` in the Docker image.
+5. Keep all paths relative. GitHub Pages serves the app under `/pdfunlocker/`.
 6. Free MuPDF objects with `destroy()` in a `finally` block. The browser does not free wasm memory for you.
 7. Add a small test for new logic. Test `unlock.ts` with real encrypted files, not with a mock.
 8. Mark a known limit with a comment in this form: `shortcut: <the limit>, <when to upgrade>`.
