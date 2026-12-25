@@ -40,9 +40,10 @@ export const KINDS: Record<Kind, string> = {
 
 interface Span { start: number; end: number; kind: Kind }
 
-const IBAN_LENGTH: Record<string, number> = {
-  AT: 20, BE: 16, CH: 21, CZ: 24, DE: 22, DK: 18, ES: 24, FI: 18, FR: 27, GB: 22, IE: 22, IT: 27, LI: 21, LU: 20, NL: 18, NO: 15, PL: 28, PT: 25, SE: 24,
-}
+const IBAN_LENGTH = Object.fromEntries((
+  'AD24 AE23 AL28 AT20 BA20 BE16 BG22 CH21 CY28 CZ24 DE22 DK18 EE20 ES24 FI18 FO18 FR27 GB22 GE22 GI23 GL18 GR27 HR21 HU28 IE22 IL23 IS26 IT27 ' +
+  'LI21 LT20 LU20 LV21 MC27 MD24 ME22 MK19 MT31 NL18 NO15 PL28 PT25 RO24 RS22 SE24 SI19 SK24 SM27 TR26 UA29 VA22 XK20'
+).split(' ').map((entry) => [entry.slice(0, 2), Number(entry.slice(2))]))
 const WORD = String.raw`[\p{Lu}][\p{L}'’-]+`
 const LABEL = new RegExp(
   String.raw`(?:(?:kunden|vertrags|vertragskonto|rechnungs|mitglieds|versicherungs|versicherten|personal|zähler|buchungs|auftrags|angebots|bestell|konto|sozialversicherungs|steuer|steuer-?ident|beleg|referenz|aktenzeichen|ausweis)[\p{L}]*[ -]?(?:nummer|nr\.?|id\b|identifikationsnummer)|(?:customer|account|contract|invoice|member|policy|order|reference|tax|personnel|passport)[ -]?(?:number|no\.?|id\b)|idnr\.?|steuer-?id\b|aktenzeichen|vertragskonto)[ :.]*`, 'giu')
@@ -73,15 +74,50 @@ export function isIban(text: string): boolean {
   return rest === 1
 }
 
-function findIbans(text: string): Span[] {
-  const spans: Span[] = []
-  for (const { index } of text.matchAll(/(?<![\p{L}\d])[A-Z]{2}\d{2}/gu)) {
-    const length = IBAN_LENGTH[text.slice(index, index + 2)]
-    let end = index
-    for (let n = 0; n < length && end < text.length; end++) if (/\S/.test(text[end])) n++
-    if (isIban(text.slice(index, end))) spans.push({ start: index, end, kind: 'iban' })
+interface Place { line: number; at: number; char: string }
+
+/** The text of each row across the pieces it is made of, because a form can print an IBAN in groups or in one box for each character. */
+function toRows(lines: Line[]): Place[][] {
+  const items = lines.map((l, line) => {
+    const box = union(l.boxes)
+    return { line, page: l.page, box, middle: (box[1] + box[3]) / 2, height: box[3] - box[1] }
+  }).sort((a, b) => a.page - b.page || a.middle - b.middle)
+  const rows: (typeof items)[] = []
+  for (const item of items) {
+    const first = rows.at(-1)?.[0]
+    if (first && first.page === item.page && item.middle - first.middle < first.height / 3) rows.at(-1)!.push(item)
+    else rows.push([item])
   }
-  return spans
+  return rows.flatMap((row) => {
+    const parts: Place[][] = []
+    let end = -Infinity
+    for (const { line, box, height } of row.sort((a, b) => a.box[0] - b.box[0])) {
+      if (box[0] - end > 2 * height) parts.push([])
+      parts.at(-1)!.push(...lines[line].chars.map((char, at) => ({ line, at, char })), { line, at: -1, char: ' ' })
+      end = Math.max(end, box[2])
+    }
+    return parts
+  })
+}
+
+/** Finds IBANs by their control digits. After the label "IBAN" also hidden ones such as DE12 XXXX, and those with a typing error. */
+function findIbans(lines: Line[]): { line: number; span: Span }[] {
+  const rows = toRows(lines)
+  return rows.flatMap((row) => {
+    const text = row.map(({ char }) => (/\s/.test(char) ? ' ' : char)).join('')
+    return [...text.matchAll(/(?<![\p{L}\d])[A-Z] ?[A-Z] ?[\dX*] ?[\dX*](?!\p{Ll})/giu)].flatMap(({ index }) => {
+      const length = IBAN_LENGTH[text.slice(index).replace(/ /g, '').slice(0, 2).toUpperCase()]
+      const places = row.slice(index).filter(({ char }) => char.trim())
+      // At the end of a line, the rest is in the next one.
+      const next = rows.find((other) => other[0].line === row.at(-1)!.line + 1 && other !== row)
+      if (next && places.length < length) places.push(...next.filter(({ char }) => char.trim()))
+      const found = places.slice(0, length)
+      const code = found.map(({ char }) => char).join('').toUpperCase()
+      const isLabelled = /iban[\s:.]*$/i.test(text.slice(0, index)) && code.length === length && /^[A-Z]{2}[\dX*]{2}[A-Z\d*]+$/.test(code) && code.replace(/[^\dX*]/g, '').length > length / 2
+      if (!isIban(code) && !isLabelled) return []
+      return [...Map.groupBy(found, ({ line }) => line)].map(([line, part]) => ({ line, span: { start: part[0].at, end: part.at(-1)!.at + 1, kind: 'iban' as const } }))
+    })
+  })
 }
 
 function valueAt(text: string, from: number): Span | undefined {
@@ -113,8 +149,8 @@ export function toTokens(allLines: Line[]): Token[] {
     if (span.end > span.start && !spans[i].some((s) => s.start < span.end && span.start < s.end)) spans[i].push(span)
   }
 
+  findIbans(lines).forEach(({ line, span }) => add(line, span))
   texts.forEach((text, i) => {
-    findIbans(text).forEach((span) => add(i, span))
     for (const match of text.matchAll(PATTERNS[0][1])) add(i, { start: match.index, end: match.index + match[0].length, kind: 'contact' })
     for (const match of text.matchAll(LABEL)) {
       const end = match.index + match[0].length
