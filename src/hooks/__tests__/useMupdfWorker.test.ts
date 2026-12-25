@@ -9,7 +9,7 @@ class MockWorker {
   postMessage = vi.fn();
   terminate = vi.fn();
 
-  simulateMessage(data: any) {
+  simulateMessage(data: object) {
     this.onmessage?.(new MessageEvent("message", { data }));
   }
 
@@ -27,7 +27,7 @@ function createMockFile(name = "test.pdf") {
   const file = new File([blob], name, { type: "application/pdf" });
   // Polyfill arrayBuffer for jsdom
   if (!file.arrayBuffer) {
-    (file as any).arrayBuffer = () =>
+    file.arrayBuffer = () =>
       new Promise<ArrayBuffer>((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result as ArrayBuffer);
@@ -44,7 +44,7 @@ beforeEach(() => {
     class {
       constructor() {
         Object.assign(this, mockWorkerInstance);
-        return mockWorkerInstance as any;
+        return mockWorkerInstance;
       }
     }
   );
@@ -65,7 +65,7 @@ describe("useMupdfWorker", () => {
       const { result } = renderHook(() => useMupdfWorker());
       const file = createMockFile();
 
-      let promise: Promise<any>;
+      let promise: ReturnType<typeof result.current.autoUnlock>;
       await act(async () => {
         promise = result.current.autoUnlock(file);
         // Allow arrayBuffer() to resolve
@@ -103,7 +103,7 @@ describe("useMupdfWorker", () => {
       });
 
       const file = createMockFile();
-      let promise: Promise<any>;
+      let promise: ReturnType<typeof result.current.autoUnlock>;
 
       await act(async () => {
         promise = result.current.autoUnlock(file);
@@ -134,7 +134,7 @@ describe("useMupdfWorker", () => {
       });
 
       const file = createMockFile();
-      let promise: Promise<any>;
+      let promise: ReturnType<typeof result.current.autoUnlock>;
 
       await act(async () => {
         promise = result.current.autoUnlock(file);
@@ -163,7 +163,7 @@ describe("useMupdfWorker", () => {
       });
 
       const file = createMockFile();
-      let promise: Promise<any>;
+      let promise: ReturnType<typeof result.current.autoUnlock>;
 
       await act(async () => {
         promise = result.current.autoUnlock(file);
@@ -195,7 +195,7 @@ describe("useMupdfWorker", () => {
       });
 
       const file = createMockFile();
-      let promise: Promise<any>;
+      let promise: ReturnType<typeof result.current.autoUnlock>;
 
       await act(async () => {
         promise = result.current.decrypt(file, "mypassword");
@@ -225,7 +225,7 @@ describe("useMupdfWorker", () => {
       });
 
       const file = createMockFile();
-      let promise: Promise<any>;
+      let promise: ReturnType<typeof result.current.autoUnlock>;
 
       await act(async () => {
         promise = result.current.decrypt(file, "pass");
@@ -280,7 +280,7 @@ describe("useMupdfWorker", () => {
       });
 
       const file = createMockFile();
-      let promise: Promise<any>;
+      let promise: ReturnType<typeof result.current.autoUnlock>;
 
       await act(async () => {
         promise = result.current.autoUnlock(file);

@@ -1,12 +1,9 @@
 import { useState, useCallback, useRef } from "react";
-import { Lock, Unlock, Download, Plus, Eye, EyeOff, ChevronDown } from "lucide-react";
-import { useMupdfWorker } from "@/hooks/useMupdfWorker";
-import { DropZone } from "@/components/DropZone";
-import { FileRow } from "@/components/FileRow";
-import { Progress } from "@/components/ui/progress";
-import { Switch } from "@/components/ui/switch";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { PdfFile } from "@/types/pdf";
+import { Lock, Unlock, Download, Plus, Eye, EyeOff } from "lucide-react";
+import { useMupdfWorker } from "../hooks/useMupdfWorker";
+import { DropZone } from "./DropZone";
+import { FileRow } from "./FileRow";
+import type { PdfFile } from "../types/pdf";
 
 export const PDFUnlocker = () => {
   const [files, setFiles] = useState<PdfFile[]>([]);
@@ -287,7 +284,6 @@ export const PDFUnlocker = () => {
   ).length;
   const unlockedFiles = files.filter((f) => f.status === "unlocked");
   const needsPasswordFiles = files.filter((f) => f.status === "needs-password");
-  const progress = totalFiles > 0 ? (processedFiles / totalFiles) * 100 : 0;
   const isProcessing = files.some(
     (f) => f.status === "queued" || f.status === "processing"
   );
@@ -321,7 +317,7 @@ export const PDFUnlocker = () => {
             onFileSelect={handleFileSelect}
           />
         ) : (
-          <div className="space-y-4 animate-scale-in">
+          <div className="space-y-4 animate-fade-in">
             {/* Progress bar */}
             {isProcessing && (
               <div className="space-y-2">
@@ -331,7 +327,7 @@ export const PDFUnlocker = () => {
                     {processedFiles} / {totalFiles}
                   </span>
                 </div>
-                <Progress value={progress} className="h-2" />
+                <progress value={processedFiles} max={totalFiles} aria-label="Processed files" className="block w-full h-2 accent-primary" />
               </div>
             )}
 
@@ -367,9 +363,11 @@ export const PDFUnlocker = () => {
                   {needsPasswordFiles.length > 1 && (
                     <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
                       <span>Same for all</span>
-                      <Switch
+                      <input
+                        type="checkbox"
                         checked={useSharedPassword}
-                        onCheckedChange={setUseSharedPassword}
+                        onChange={(e) => setUseSharedPassword(e.target.checked)}
+                        className="w-4 h-4 accent-primary"
                       />
                     </label>
                   )}
@@ -457,27 +455,12 @@ export const PDFUnlocker = () => {
                     <Download className="w-4 h-4" />
                     Download all ({unlockedFiles.length})
                   </button>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <button className="flex items-center justify-center w-9 rounded-r-xl bg-primary text-primary-foreground border-l border-primary-foreground/20 hover:opacity-90 transition-all">
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent align="end" className="w-44 p-1">
-                      <button
-                        onClick={handleDownloadAll}
-                        className="w-full text-left px-3 py-2 text-sm rounded-md hover:bg-secondary transition-colors"
-                      >
-                        Individual files
-                      </button>
-                      <button
-                        onClick={handleDownloadZip}
-                        className="w-full text-left px-3 py-2 text-sm rounded-md hover:bg-secondary transition-colors"
-                      >
-                        Download as ZIP
-                      </button>
-                    </PopoverContent>
-                  </Popover>
+                  <button
+                    onClick={handleDownloadZip}
+                    className="px-4 rounded-r-xl bg-primary text-primary-foreground text-sm font-medium border-l border-primary-foreground/20 hover:opacity-90 transition-all"
+                  >
+                    ZIP
+                  </button>
                 </div>
               )}
             </div>

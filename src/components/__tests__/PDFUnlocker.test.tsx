@@ -1,13 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import PDFUnlocker from "../PDFUnlocker";
 
 // Mock the worker hook
 const mockAutoUnlock = vi.fn();
 const mockDecrypt = vi.fn();
 
-vi.mock("@/hooks/useMupdfWorker", () => ({
+vi.mock("../../hooks/useMupdfWorker", () => ({
   useMupdfWorker: () => ({
     autoUnlock: mockAutoUnlock,
     decrypt: mockDecrypt,

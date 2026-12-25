@@ -8,7 +8,7 @@ interface DecryptResult {
 }
 
 interface QueuedMessage {
-  message: any;
+  message: object;
   transfer: Transferable[];
   id: number;
 }
@@ -71,7 +71,7 @@ export function useMupdfWorker() {
     };
   }, []);
 
-  const sendMessage = useCallback((message: any, transfer: Transferable[], id: number) => {
+  const sendMessage = useCallback((message: object, transfer: Transferable[], id: number) => {
     if (!workerRef.current) return;
     if (readyRef.current) {
       workerRef.current.postMessage(message, transfer);
