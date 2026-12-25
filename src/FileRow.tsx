@@ -1,8 +1,9 @@
-import { AlertCircle, Check, ChevronRight, Download, Loader2, Lock, TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
+import { AlertCircle, Check, ChevronRight, Download, Loader2, Lock, TriangleAlert, X } from 'lucide-react'
 import { canSave, type PdfFile } from './App'
 import { formatSize } from './files'
 import { PasswordForm } from './PasswordForm'
-import { isDraft } from './redaction'
+import { isChanged, isDraft } from './redaction'
 
 interface Props {
   item: PdfFile
@@ -11,6 +12,7 @@ interface Props {
   onPassword?: (password: string) => Promise<void>
   onRedact: () => void
   onDownload: () => void
+  onRemove: () => void
 }
 
 /** A document with a black line. */
@@ -31,9 +33,10 @@ function describe({ status, message, redaction, wasEncrypted }: PdfFile, redacti
   return { Icon: Check, text: wasEncrypted ? 'Unlocked' : 'No password needed', color: 'text-primary' }
 }
 
-export function FileRow({ item, redacting, onPassword, onRedact, onDownload }: Props) {
+export function FileRow({ item, redacting, onPassword, onRedact, onDownload, onRemove }: Props) {
   const { Icon, text, color, spin = '' } = describe(item, redacting)
-  const { name, size } = item.file
+  const { name, size } = item
+  const [confirm, setConfirm] = useState(false)
   const isOpen = item.status === 'unlocked'
   const canDownload = canSave(item, redacting)
   const label = (
@@ -63,9 +66,21 @@ export function FileRow({ item, redacting, onPassword, onRedact, onDownload }: P
           <button onClick={onRedact} aria-label={`Redact ${name}`} className="icon-button -my-1"><RedactIcon className="w-4 h-4" /></button>
         )}
         {canDownload && (
-          <button onClick={onDownload} aria-label={`Download ${name}`} className="icon-button -my-1 -mr-1"><Download className="w-4 h-4" /></button>
+          <button onClick={onDownload} aria-label={`Download ${name}`} className="icon-button -my-1"><Download className="w-4 h-4" /></button>
+        )}
+        {item.status !== 'processing' && (
+          <button onClick={() => (isChanged(item.redaction) ? setConfirm(true) : onRemove())} aria-label={`Remove ${name}`} className="icon-button -my-1 -mr-1"><X className="w-4 h-4" /></button>
         )}
       </div>
+      {confirm && (
+        <div role="alertdialog" aria-label={`Remove ${name}?`} className="space-y-2">
+          <p className="text-sm">Remove this file and lose your changes?</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button autoFocus onClick={() => setConfirm(false)} className="sheet-button">Keep</button>
+            <button onClick={onRemove} className="sheet-button-primary">Remove</button>
+          </div>
+        </div>
+      )}
       {item.brokeSignature && (
         <p className="flex gap-2 text-xs text-warning">
           <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden />

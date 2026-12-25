@@ -4,12 +4,18 @@ import { download, isPdf, isPhoto, outputName, readDrop, uniqueNames } from './f
 import { FileRow } from './FileRow'
 import { PasswordForm } from './PasswordForm'
 import { Redactor } from './Redactor'
-import { isDraft, type Redaction } from './redaction'
+import { isChanged, isDraft, type Redaction } from './redaction'
+import { load, save } from './storage'
 import { useEngine } from './useEngine'
 
 export interface PdfFile {
   id: string
-  file: File
+  name: string
+  size: number
+  /** The time, for the order of the list. */
+  added: number
+  /** The original. Not needed any more when the file is open. */
+  file?: File
   status: 'processing' | 'unlocked' | 'needs-password' | 'error'
   message?: string
   pdf?: Blob
@@ -20,8 +26,12 @@ export interface PdfFile {
 
 type Mode = 'unlock' | 'redact'
 
-const resultOf = ({ file, pdf, redaction }: PdfFile) =>
-  redaction?.result ? { name: outputName(file.name, 'redacted'), pdf: redaction.result } : { name: outputName(file.name, 'unlocked'), pdf: pdf! }
+/** The browser keeps this for a reload. */
+interface View { mode?: Mode; openId?: string }
+const view = (): View => history.state ?? {}
+
+const resultOf = ({ name, pdf, redaction }: PdfFile) =>
+  redaction?.result ? { name: outputName(name, 'redacted'), pdf: redaction.result } : { name: outputName(name, 'unlocked'), pdf: pdf! }
 
 /** An unfinished file has no download, so nobody shares it by accident. */
 export const canSave = ({ status, redaction }: PdfFile, redacting: boolean) =>
@@ -35,19 +45,23 @@ export function App() {
   /** Passwords that worked, to try on the next files. Never stored outside this page. */
   const known = useRef(new Set<string>())
   const engine = useEngine()
-  const [mode, setMode] = useState<Mode>('unlock')
-  const [openId, setOpenId] = useState<string>()
+  const [mode, setMode] = useState<Mode>(view().mode ?? 'unlock')
+  const [openId, setOpenId] = useState(view().openId)
   const [confirmClear, setConfirmClear] = useState(false)
 
   // Swiping back must return to the list. Without an own history entry it would leave the page and lose everything.
   useEffect(() => {
-    const close = () => setOpenId(undefined)
-    window.addEventListener('popstate', close)
-    return () => window.removeEventListener('popstate', close)
+    const show = () => setOpenId(view().openId)
+    window.addEventListener('popstate', show)
+    return () => window.removeEventListener('popstate', show)
   }, [])
+  function changeMode(mode: Mode) {
+    history.replaceState({ ...view(), mode }, '')
+    setMode(mode)
+  }
   function openFile(id: string) {
     setConfirmClear(false)
-    history.pushState(null, '')
+    history.pushState({ mode, openId: id }, '')
     setOpenId(id)
   }
 
@@ -62,9 +76,10 @@ export function App() {
   async function process(batch: PdfFile[], password?: string) {
     const only = items.length + (password ? 0 : batch.length) === 1
     for (const { id, file } of batch) {
+      if (!file) continue
       try {
         if (isPhoto(file)) {
-          update(id, { status: 'unlocked', pdf: await engine.fromPhoto(file) })
+          update(id, { status: 'unlocked', pdf: await engine.fromPhoto(file), file: undefined })
           if (only) openFile(id)
           continue
         }
@@ -72,17 +87,39 @@ export function App() {
         if (!unlocked) update(id, { status: 'needs-password', message: password && 'Incorrect password' })
         else {
           if (password) known.current.add(password)
-          update(id, { ...unlocked, status: 'unlocked' })
+          update(id, { ...unlocked, status: 'unlocked', message: undefined, file: undefined })
           if (only && mode === 'redact') openFile(id)
         }
       } catch (error) {
-        update(id, { status: 'error', message: `Could not be read: ${(error as Error).message}` })
+        update(id, { status: 'error', file: undefined, message: `Could not be read: ${(error as Error).message}` })
       }
     }
   }
 
+  const stored = useRef<PdfFile[]>([])
+  useEffect(() => {
+    let current = true
+    load().then((saved) => {
+      if (!current) return
+      stored.current = [...saved, ...stored.current]
+      setItems((prev) => [...saved, ...prev])
+      process(saved.filter(({ status }) => status === 'processing'))
+    }, () => {}) // without storage the app still works, and saving tells the user
+    return () => {
+      current = false
+    }
+    // once, when the page opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    const before = stored.current
+    if (before === items) return
+    stored.current = items
+    save(before, items).catch(() => setNotice('Your browser could not store the files. They will be lost when you reload.'))
+  }, [items])
+
   function add(files: File[], unreadable = 0) {
-    const added = files.filter((file) => isPdf(file) || (redacting && isPhoto(file))).map((file): PdfFile => ({ id: crypto.randomUUID(), file, status: 'processing' }))
+    const added = files.filter((file) => isPdf(file) || (redacting && isPhoto(file))).map((file, i): PdfFile => ({ id: crypto.randomUUID(), name: file.name, size: file.size, added: Date.now() + i / 1000, file, status: 'processing' }))
     if (unreadable) setNotice(`${unreadable} ${unreadable === 1 ? 'item' : 'items'} could not be read.`)
     else setNotice(added.length ? '' : redacting ? 'No PDF files or photos found.' : 'No PDF files found.')
     setItems((prev) => [...prev, ...added])
@@ -102,8 +139,15 @@ export function App() {
     add(files, unreadable)
   }
 
+  function remove(id: string) {
+    setItems((prev) => prev.filter((item) => item.id !== id))
+    setNotice('')
+    setConfirmClear(false)
+    if (items.length === 1) known.current.clear()
+  }
+
   function clear() {
-    if (!confirmClear && items.some((item) => item.redaction?.hidden.length)) return setConfirmClear(true)
+    if (!confirmClear && items.some((item) => isChanged(item.redaction))) return setConfirmClear(true)
     setItems([])
     setNotice('')
     setConfirmClear(false)
@@ -136,14 +180,17 @@ export function App() {
       <Redactor
         key={open.id}
         id={open.id}
-        name={open.file.name}
-        outputName={outputName(open.file.name, 'redacted')}
+        name={open.name}
+        outputName={outputName(open.name, 'redacted')}
         pdf={open.pdf}
         redaction={open.redaction}
         engine={engine}
         onChange={setRedaction}
         onBack={() => history.back()}
-        onNext={next && (() => setOpenId(next.id))}
+        onNext={next && (() => {
+          history.replaceState({ ...view(), openId: next.id }, '')
+          setOpenId(next.id)
+        })}
       />
     )
   }
@@ -167,7 +214,7 @@ export function App() {
             {([['unlock', 'Unlock'], ['redact', 'Redact']] as const).map(([value, label]) => (
               <button
                 key={value}
-                onClick={() => setMode(value)}
+                onClick={() => changeMode(value)}
                 aria-pressed={mode === value}
                 className={`min-h-10 px-4 rounded-[10px] text-sm font-medium cursor-pointer ${mode === value ? 'bg-border' : 'text-muted-foreground hover:text-foreground'}`}
               >
@@ -208,6 +255,7 @@ export function App() {
                   onPassword={shared ? undefined : (password) => process([item], password)}
                   redacting={redacting}
                   onRedact={() => openFile(item.id)}
+                  onRemove={() => remove(item.id)}
                   onDownload={() => {
                     const { name, pdf } = resultOf(item)
                     download(pdf, name)
@@ -229,7 +277,7 @@ export function App() {
                 </div>
                 {shared && (
                   <PasswordForm
-                    label={locked.length === 1 ? `Password for ${locked[0].file.name}` : 'Password for all files'}
+                    label={locked.length === 1 ? `Password for ${locked[0].name}` : 'Password for all files'}
                     error={locked.find((item) => item.message)?.message}
                     onSubmit={(password) => process(locked, password)}
                   />
@@ -255,14 +303,14 @@ export function App() {
               )}
             </div>
 
-            <button onClick={clear} className="button-secondary w-full bg-transparent">{confirmClear ? 'Clear all and lose the redactions?' : 'Clear all'}</button>
+            <button onClick={clear} className="button-secondary w-full bg-transparent">{confirmClear ? 'Clear all and lose your changes?' : 'Clear all'}</button>
           </div>
         )}
 
         <p role="status" className="mt-4 text-center text-sm text-destructive empty:hidden">{notice}</p>
 
         <footer className="mt-12 text-center text-xs text-muted-foreground">
-          Your files never leave your browser •{' '}
+          {items.length ? 'Your files stay in this browser until you remove them' : 'Your files never leave your browser'} •{' '}
           <a href="https://github.com/windmark/pdfunlocker" className="underline hover:text-foreground">Source on GitHub</a>
         </footer>
       </main>
