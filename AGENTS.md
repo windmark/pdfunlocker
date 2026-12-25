@@ -32,6 +32,7 @@ Run lint, typecheck, test and build before you open a pull request. CI runs the 
 | `src/files.ts` | Dropped files and folders, file names, downloads, share sheet |
 | `src/Redactor.tsx` | The redaction view: suggestions, tap, find, draw, check, done |
 | `src/redaction.ts` | The saved work on one file, with undo |
+| `src/storage.ts` | Keeps the files and redactions in IndexedDB, so a reload does not lose them |
 | `src/Page.tsx`, `src/ZoomArea.tsx` | One drawn page, and scroll and pinch zoom around the pages |
 | `src/details.ts` | Splits text into words and details, with the search patterns. Pure code. |
 | `src/documents.ts` | The list of document types, and which one a file is |
@@ -49,6 +50,7 @@ Run lint, typecheck, test and build before you open a pull request. CI runs the 
 
 1. Write the smallest change that fully solves the task.
 2. Never send a file, a file name or a password over the network. Do not load fonts, scripts or images from other hosts.
+   Never store a password. Raise `VERSION` in `src/storage.ts` when the shape of stored data changes.
 3. Use what exists first: code in this repo, then the platform, then an installed dependency. Add a dependency only when it replaces much more code than a few lines.
 4. Do not add options, abstractions or configuration that no task needs.
 5. Keep all paths relative. GitHub Pages serves the app under `/pdfunlocker/`.

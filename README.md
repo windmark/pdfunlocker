@@ -10,7 +10,7 @@ PDF Unlocker is a web tool that removes the password from PDF files and redacts 
 
 1. Drop PDF files or folders on the page, or click to select files.
 2. Enter the password, if a file needs one. Turn off **Same for all** to enter a different password for each file.
-   The app tries passwords that worked on the next files. It forgets them when you tap **Clear all** or close the page.
+   The app tries passwords that worked on the next files. It forgets them when you tap **Clear all**, or reload or close the page.
 3. Download the files one by one, all together or as a ZIP.
 
 Some files open without a password but block printing or copying. The app removes these restrictions at once.
@@ -51,7 +51,11 @@ Each choice shows a short reason, a source where there is one, and the fields th
 
 Names and addresses are guesses. Always check the result before you share it.
 
-The app keeps your work on each file until you tap **Clear all** or close the page.
+## Stored files
+
+The browser stores your files and redactions on your device, so a reload does not lose them. Passwords are never stored. Unlocked files are stored without their password, so remove your files when you are done on a shared device.
+
+Tap **X** to remove one file, or **Clear all** to remove all of them. The app asks first if you would lose changes. The browser can also delete the files by itself, for example when you clear its website data. Safari does this after some time without a visit.
 
 ## How it works
 
