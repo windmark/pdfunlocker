@@ -28,6 +28,19 @@ Tap **Redact** at the top to black out private details. The PDF does not need a 
 5. Tap **Check** to look at each place in large size. You can skip this.
 6. Save or share the copy. Tap **Edit** or any text to change it.
 
+### Payslips
+
+The app recognises a German payslip. Tap **German payslip** and pick who gets it:
+
+- **Landlord**: keeps your name, employer, gross and net pay visible.
+- **Housing benefit**: hides only what the office does not need.
+- **New employer**: keeps gross pay visible, but no net pay.
+- **Loan** and **parental allowance**: redact nothing, because these offices need the original. You can still turn on single fields.
+
+Each choice shows a short reason with a source, and the fields that the app did not find. The advice is from December 2026 and is not legal advice.
+
+### Check the result
+
 Names and addresses are guesses. Always check the result before you share it.
 
 The app keeps your work on each file until you tap **Clear all** or close the page.
