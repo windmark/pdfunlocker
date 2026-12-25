@@ -34,7 +34,10 @@ Run lint, typecheck, test and build before you open a pull request. CI runs the 
 | `src/redaction.ts` | The saved work on one file, with undo |
 | `src/Page.tsx`, `src/ZoomArea.tsx` | One drawn page, and scroll and pinch zoom around the pages |
 | `src/details.ts` | Splits text into words and details, with the search patterns. Pure code. |
-| `src/payslip.ts` | Fields of a German payslip, and what to redact for each recipient. Pure code. |
+| `src/documents.ts` | The list of document types, and which one a file is |
+| `src/fields.ts` | Shared by all document types: finds labelled values, rows and use cases. Pure code. |
+| `src/payslip.ts`, `src/invoice.ts`, `src/statement.ts`, `src/assessment.ts`, `src/contract.ts`, `src/idcard.ts` | One document type each: its fields, and what to redact for each recipient. Pure code. |
+| `src/testing.ts` | Turns a drawing of a page into words, for the tests |
 | `src/redact.ts` | Reads, draws and redacts a PDF with MuPDF, and checks the result |
 | `src/useEngine.ts` | Starts the worker and matches answers to requests |
 | `src/worker.ts`, `src/engine.ts` | Web worker and the functions it offers |
@@ -52,7 +55,7 @@ Run lint, typecheck, test and build before you open a pull request. CI runs the 
 6. Free MuPDF objects with `destroy()` in a `finally` block. The browser does not free wasm memory for you.
 7. Add a small test for new logic. Test `unlock.ts` and `redact.ts` with real files, not with a mock.
 8. Redaction must delete content, not cover it. Never remove the check at the end of `redactPdf`. Add a test for each new place where text can hide.
-9. Give a source for each use case in `src/payslip.ts`. Add only URLs that you opened.
+9. Give a source for each use case that says what someone may ask for. Add only URLs that you opened.
 10. Mark a known limit with a comment in this form: `shortcut: <the limit>, <when to upgrade>`.
 11. Write comments only to explain why. The code shows what.
 

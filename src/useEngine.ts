@@ -37,7 +37,7 @@ function createClient() {
     waiting.set(id, { resolve, reject })
     worker.postMessage({ id, method, args } satisfies Request)
   })
-  const engine: Engine = { unlock: call('unlock'), read: call('read'), render: call('render'), redact: call('redact') }
+  const engine: Engine = { unlock: call('unlock'), fromPhoto: call('fromPhoto'), read: call('read'), render: call('render'), redact: call('redact') }
   return { start, engine }
 }
 

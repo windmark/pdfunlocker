@@ -1,7 +1,7 @@
 import * as mupdf from 'mupdf'
 import { expect, test } from 'vitest'
 import type { Token } from './details'
-import { open, readDocument, redactPdf, renderPage } from './redact'
+import { jpegToPdf, open, readDocument, redactPdf, renderPage } from './redact'
 
 type Extra = (doc: mupdf.PDFDocument, font: mupdf.PDFObject) => Record<string, unknown>
 
@@ -89,4 +89,29 @@ test('reads rotated pages in the position they are shown', () => {
 test('renders a part of a page', () => {
   const jpeg = new mupdf.Image(renderPage(open(make(text('Hello'))), 0, 2, [10, 10, 110, 60]))
   expect([jpeg.getWidth(), jpeg.getHeight()]).toEqual([200, 100])
+})
+
+const jpeg = () => {
+  const pixmap = open(make('0 0 1 rg 0 0 400 300 re f')).loadPage(0).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false)
+  return new Uint8Array(pixmap.asJPEG(90, false))
+}
+
+test('makes a page from a photo, and prints KOPIE over a redacted card', () => {
+  const file = jpegToPdf(jpeg(), 400, 300)
+  const { pages, tokens } = read(file)
+  expect(pages).toEqual([{ width: 595, height: 446.25 }])
+  expect(tokens).toEqual([]) // it fills the page, so it is a scan and not a picture on the page
+  const before = brightness(file, 50, 50)
+  const result = redactPdf(file, [{ page: 0, box: [100, 100, 200, 200] }], [{ page: 0, box: [100, 200, 500, 440], text: 'KOPIE\nfür Hotel Müller' }])
+  expect(brightness(result, 150, 150)).toBe(0)
+  expect(brightness(result, 50, 50)).toBe(before)
+  expect(words(result)).toBe('KOPIE für Hotel Müller')
+  expect(open(result).loadPage(0).getAnnotations()).toEqual([])
+})
+
+test('finds a logo and deletes its pixels', () => {
+  const file = make('q 80 0 0 60 20 220 cm /Logo Do Q', (doc) => ({ XObject: { Logo: doc.addImage(new mupdf.Image(jpeg())) } }))
+  const { tokens } = read(file)
+  expect(tokens).toMatchObject([{ kind: 'picture', box: [20, 20, 100, 80] }])
+  expect(read(redactPdf(file, tokens)).tokens).toEqual([])
 })

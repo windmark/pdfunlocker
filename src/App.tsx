@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import { Download, Lock, Plus, Unlock, Upload } from 'lucide-react'
-import { download, isPdf, outputName, readDrop, uniqueNames } from './files'
+import { download, isPdf, isPhoto, outputName, readDrop, uniqueNames } from './files'
 import { FileRow } from './FileRow'
 import { PasswordForm } from './PasswordForm'
 import { Redactor } from './Redactor'
@@ -55,11 +55,19 @@ export function App() {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...change } : item))), [])
   const setRedaction = useCallback((redaction: Redaction) => openId && update(openId, { redaction }), [openId, update])
 
+  const redacting = mode === 'redact'
+  const accept = redacting ? '.pdf,application/pdf,image/*' : '.pdf,application/pdf'
+
   /** One file at a time, so a large folder is not in memory all at once. */
   async function process(batch: PdfFile[], password?: string) {
     const only = items.length + (password ? 0 : batch.length) === 1
     for (const { id, file } of batch) {
       try {
+        if (isPhoto(file)) {
+          update(id, { status: 'unlocked', pdf: await engine.fromPhoto(file) })
+          if (only) openFile(id)
+          continue
+        }
         const unlocked = await engine.unlock(file, password ? [password] : [...known.current])
         if (!unlocked) update(id, { status: 'needs-password', message: password && 'Incorrect password' })
         else {
@@ -74,9 +82,9 @@ export function App() {
   }
 
   function add(files: File[], unreadable = 0) {
-    const added = files.filter(isPdf).map((file): PdfFile => ({ id: crypto.randomUUID(), file, status: 'processing' }))
+    const added = files.filter((file) => isPdf(file) || (redacting && isPhoto(file))).map((file): PdfFile => ({ id: crypto.randomUUID(), file, status: 'processing' }))
     if (unreadable) setNotice(`${unreadable} ${unreadable === 1 ? 'item' : 'items'} could not be read.`)
-    else setNotice(added.length ? '' : 'No PDF files found.')
+    else setNotice(added.length ? '' : redacting ? 'No PDF files or photos found.' : 'No PDF files found.')
     setItems((prev) => [...prev, ...added])
     setConfirmClear(false)
     process(added)
@@ -102,7 +110,6 @@ export function App() {
     known.current.clear()
   }
 
-  const redacting = mode === 'redact'
   const ready = items.filter((item) => canSave(item, redacting)).map(resultOf)
   const locked = items.filter((item) => item.status === 'needs-password')
   const done = items.filter((item) => item.status !== 'processing').length
@@ -155,7 +162,7 @@ export function App() {
             {ready.length ? <Unlock className="w-8 h-8 text-primary" /> : <Lock className="w-8 h-8 text-muted-foreground" />}
           </div>
           <h1 className="text-3xl font-semibold tracking-tight mb-2">PDF Unlocker</h1>
-          <p className="text-muted-foreground">{redacting ? 'Black out private details in PDFs' : 'Remove password protection from PDFs'}</p>
+          <p className="text-muted-foreground">{redacting ? 'Black out private details in PDFs and photos' : 'Remove password protection from PDFs'}</p>
           <div className="inline-flex mt-5 p-0.5 rounded-xl bg-secondary">
             {([['unlock', 'Unlock'], ['redact', 'Redact']] as const).map(([value, label]) => (
               <button
@@ -176,9 +183,9 @@ export function App() {
               isDragging ? 'border-primary bg-primary/5 scale-[1.02]' : 'border-border hover:border-muted-foreground hover:bg-secondary/50'
             }`}
           >
-            <input type="file" accept=".pdf,application/pdf" multiple onChange={onSelect} className="sr-only" />
+            <input type="file" accept={accept} multiple onChange={onSelect} className="sr-only" />
             <Upload className={`w-10 h-10 mb-4 ${isDragging ? 'text-primary' : 'text-muted-foreground'}`} />
-            <span className="font-medium mb-1">Drop your PDFs here</span>
+            <span className="font-medium mb-1">Drop your {redacting ? 'PDFs or photos' : 'PDFs'} here</span>
             <span className="text-sm text-muted-foreground">or click to browse • files and folders supported</span>
           </label>
         ) : (
@@ -233,7 +240,7 @@ export function App() {
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="file-label button-secondary">
-                <input type="file" accept=".pdf,application/pdf" multiple onChange={onSelect} className="sr-only" />
+                <input type="file" accept={accept} multiple onChange={onSelect} className="sr-only" />
                 <Plus className="w-4 h-4" />
                 Add more
               </label>

@@ -3,6 +3,7 @@ import { toTokens, type Line, type Rect, type Token } from './details'
 
 export interface PageSize { width: number; height: number }
 export interface Mark { page: number; box: Rect; core?: Rect }
+export interface Stamp { page: number; box: Rect; text: string }
 
 const { REDACT_IMAGE_NONE, REDACT_IMAGE_PIXELS, REDACT_LINE_ART_NONE, REDACT_LINE_ART_REMOVE_IF_COVERED, REDACT_LINE_ART_REMOVE_IF_TOUCHED, REDACT_TEXT_NONE, REDACT_TEXT_REMOVE } = mupdf.PDFPage
 
@@ -13,13 +14,14 @@ export function open(bytes: Uint8Array): mupdf.PDFDocument {
   return doc
 }
 
-function readLines(page: mupdf.PDFPage, number: number, firstBlock: number): Line[] {
+function readLines(page: mupdf.PDFPage, number: number, firstBlock: number, pictures?: Rect[]): Line[] {
   const lines: Line[] = []
   let block = firstBlock
   let line: Line
   let horizontal = true
-  const text = page.toStructuredText('preserve-whitespace')
+  const text = page.toStructuredText(pictures ? 'preserve-whitespace,preserve-images' : 'preserve-whitespace')
   text.walk({
+    onImageBlock: (box) => void pictures?.push(box),
     beginTextBlock: () => void block++,
     beginLine: (_box, _mode, direction) => {
       horizontal = Math.abs(direction[1]) < 0.01
@@ -42,14 +44,22 @@ function readLines(page: mupdf.PDFPage, number: number, firstBlock: number): Lin
 export function readDocument(doc: mupdf.PDFDocument): { pages: PageSize[]; tokens: Token[] } {
   const pages: PageSize[] = []
   const lines: Line[] = []
+  const pictures: { page: number; box: Rect }[] = []
   for (let i = 0; i < doc.countPages(); i++) {
     const page = doc.loadPage(i)
     const [x0, y0, x1, y1] = page.getBounds()
     pages.push({ width: x1 - x0, height: y1 - y0 })
-    lines.push(...readLines(page, i, lines.at(-1)?.block ?? 0))
+    const found: Rect[] = []
+    lines.push(...readLines(page, i, lines.at(-1)?.block ?? 0, found))
+    // A picture that fills the page is a scan. Tiny ones are lines and bullets.
+    const size = ([a, b, c, d]: Rect) => (c - a) * (d - b)
+    const useful = found.filter((box) => size(box) < 0.6 * size([x0, y0, x1, y1]) && Math.min(box[2] - box[0], box[3] - box[1]) > 8)
+    pictures.push(...useful.slice(0, 50).map((box) => ({ page: i, box })))
     page.destroy()
   }
-  return { pages, tokens: toTokens(lines) }
+  const tokens = toTokens(lines)
+  for (const { page, box } of pictures) tokens.push({ id: tokens.length, page, line: -1 - tokens.length, block: -1 - tokens.length, text: 'Picture', kind: 'picture', box })
+  return { pages, tokens }
 }
 
 /** Draws a page, or a part of it, as a JPEG. */
@@ -99,7 +109,7 @@ const inner = ([x0, y0, x1, y1]: Rect): Rect => {
 }
 
 /** Deletes everything under the marks and paints them black. Throws when a check of the new file still finds text there. */
-export function redactPdf(bytes: Uint8Array, marks: Mark[]): Uint8Array<ArrayBuffer> {
+export function redactPdf(bytes: Uint8Array, marks: Mark[], stamps: Stamp[] = []): Uint8Array<ArrayBuffer> {
   const doc = open(bytes)
   let result: Uint8Array<ArrayBuffer>
   try {
@@ -137,5 +147,54 @@ export function redactPdf(bytes: Uint8Array, marks: Mark[]): Uint8Array<ArrayBuf
   } finally {
     copy.destroy()
   }
-  return result
+  return stamps.length ? stampPdf(result, stamps) : result
+}
+
+/** Makes a PDF with one page from a JPEG. */
+export function jpegToPdf(jpeg: Uint8Array<ArrayBuffer>, width: number, height: number): Uint8Array<ArrayBuffer> {
+  const doc = new mupdf.PDFDocument()
+  const image = new mupdf.Image(jpeg)
+  try {
+    // As wide as an A4 page, so boxes and fingers have the usual size.
+    const [w, h] = [595, (595 * height) / width]
+    const page = doc.addPage([0, 0, w, h], 0, { XObject: { Photo: doc.addImage(image) } }, `q ${w} 0 0 ${h} 0 0 cm /Photo Do Q`)
+    doc.insertPage(-1, page)
+    const buffer = doc.saveToBuffer('compress')
+    const result = new Uint8Array(buffer.asUint8Array())
+    buffer.destroy()
+    return result
+  } finally {
+    image.destroy()
+    doc.destroy()
+  }
+}
+
+/** Writes a half-transparent text over an area, for example "KOPIE" on an ID card. */
+function stampPdf(bytes: Uint8Array, stamps: Stamp[]): Uint8Array<ArrayBuffer> {
+  const doc = open(bytes)
+  try {
+    for (const { page: number, box: [x0, y0, x1, y1], text } of stamps) {
+      const page = doc.loadPage(number)
+      const rows = text.split('\n')
+      const size = Math.min((y1 - y0) / 6, ...rows.map((row) => (x1 - x0) / (row.length * 0.62)))
+      const height = size * 1.25 * rows.length
+      const top = (y0 + y1 - height) / 2
+      const note = page.createAnnotation('FreeText')
+      note.setRect([x0, top, x1, top + height])
+      note.setDefaultAppearance('Helv', size, [0.85, 0.1, 0.1])
+      note.setQuadding(1)
+      note.setBorderWidth(0)
+      note.setContents(text)
+      note.setOpacity(0.5)
+      note.update()
+      page.destroy()
+    }
+    doc.bake(true, true)
+    const buffer = doc.saveToBuffer('garbage=deduplicate,compress')
+    const result = new Uint8Array(buffer.asUint8Array())
+    buffer.destroy()
+    return result
+  } finally {
+    doc.destroy()
+  }
 }

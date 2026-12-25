@@ -10,6 +10,8 @@ export interface Redaction {
   hidden: number[]
   /** Earlier versions of `hidden`, for undo. */
   past: number[][]
+  /** Who an ID copy is for. It is printed over the card. */
+  purpose?: string
   /** The finished copy. Any later change removes it. */
   result?: Blob
 }

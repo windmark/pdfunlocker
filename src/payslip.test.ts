@@ -1,21 +1,8 @@
 import { expect, test } from 'vitest'
-import { toTokens, type Line, type Rect } from './details'
-import { FIELDS, readPayslip, USE_CASES, type Field } from './payslip'
+import { payslip } from './payslip'
+import { read as readAs } from './testing'
 
-/** Reads a drawing: the column of a character is its place on the page. Two spaces start a new piece of text. */
-function page(drawing: string) {
-  const lines: Line[] = drawing.split('\n').flatMap((row, y) => [...row.matchAll(/\S+(?: \S+)*/g)].map((cell) => {
-    const chars = [...cell[0]]
-    const boxes = chars.map((_, i): Rect => [(cell.index + i) * 6, y * 14, (cell.index + i + 1) * 6, y * 14 + 11])
-    return { page: 0, block: y, chars, boxes, cores: boxes }
-  }))
-  return toTokens(lines)
-}
-function read(drawing: string) {
-  const tokens = page(drawing)
-  const payslip = readPayslip(tokens)
-  return payslip && Object.fromEntries((Object.keys(FIELDS) as Field[]).filter((f) => payslip.fields[f]).map((f) => [f, payslip.fields[f]!.toSorted((a, b) => a - b).map((id) => tokens[id].text).join(' ')]))
-}
+const read = (drawing: string) => readAs(payslip, drawing)
 
 // Labels above the values, as in a DATEV form.
 const GRID = `
@@ -100,11 +87,11 @@ test('does not take other documents for a payslip', () => {
 })
 
 test('no use case hides what the recipient needs', () => {
-  const redact = (id: string) => USE_CASES.find((c) => c.id === id)!.redact
+  const redact = (id: string) => payslip.useCases.find((c) => c.id === id)!.redact
   expect(redact('landlord')).not.toContain('net')
   expect(redact('loan')).toEqual([])
   expect(redact('elterngeld')).toEqual([])
   for (const field of ['taxes', 'social'] as const) expect(redact('wohngeld')).not.toContain(field)
   // The amount of church tax would tell the religion.
-  for (const { id, redact: fields } of USE_CASES) if (id !== 'wohngeld') expect(fields.includes('religion')).toBe(fields.includes('churchTax'))
+  for (const { id, redact: fields } of payslip.useCases) if (id !== 'wohngeld') expect(fields.includes('religion')).toBe(fields.includes('churchTax'))
 })

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import type { Rect, Token } from './details'
+import { draw } from './testing'
 import type { Engine } from './useEngine'
 
 const TEXTS: [string, Token['kind']?][] = [['Hello'], ['Max Mustermann', 'name'], ['10,00 EUR', 'amount'], ['Max Mustermann', 'name'], ['4471', 'number'], ['2206']]
@@ -18,6 +19,7 @@ const engine = vi.hoisted(() => ({
     if (file.name.includes('locked') && !passwords.includes('secret')) return null
     return { pdf: new Blob(), wasEncrypted: file.name.includes('locked'), brokeSignature: file.name.includes('signed') }
   }),
+  fromPhoto: vi.fn<Engine['fromPhoto']>(async () => new Blob()),
   read: vi.fn<Engine['read']>(),
   render: vi.fn<Engine['render']>(async () => new Blob()),
   redact: vi.fn<Engine['redact']>(async () => new Blob(['redacted'])),
@@ -239,4 +241,39 @@ test('fills in the payslip fields for a landlord and nothing for a loan', async 
   press(/^Loan/)
   press('Continue')
   expect(screen.getByText('Nothing redacted yet')).toBeTruthy()
+})
+
+test('a tap on a bank booking switches all its lines', async () => {
+  engine.read.mockResolvedValueOnce({ pages: [{ width: 600, height: 800 }], tokens: draw(`
+Kontoauszug 12/2026
+01.12.2026  Gehalt Dezember   3.202,37
+02.12.2026  Lastschrift         -48,20
+            Rathaus Apotheke`) })
+  await redactFirst('a.pdf')
+  fireEvent.click(await screen.findByText('Bank statement'))
+  press(/^Landlord/)
+  expect(screen.getByRole('button', { name: 'Salary' }).getAttribute('aria-pressed')).toBe('false')
+  press('Text: Lastschrift')
+  expect(screen.getByRole('button', { name: 'Expenses' }).getAttribute('aria-pressed')).toBe('false')
+  press('Date: 01.12.2026')
+  expect(screen.getByRole('button', { name: 'Salary' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+test('takes a photo of an ID card only for redaction', async () => {
+  select('card.jpg')
+  expect(screen.getByText('No PDF files found.')).toBeTruthy()
+  press('Redact')
+  engine.read.mockResolvedValueOnce({ pages: [{ width: 100, height: 140 }], tokens: [] })
+  add('card.jpg')
+  fireEvent.click(await screen.findByText('German ID card'))
+  press(/^Opening a bank account/)
+  expect(screen.getByText(/^Drag from the top left/)).toBeTruthy()
+})
+
+test('a type that was not recognised can be picked by hand', async () => {
+  await redactFirst('a.pdf')
+  fireEvent.click(await screen.findByText('Use a template'))
+  press('Tax assessment')
+  press(/^Landlord/)
+  expect(screen.getByText(/^Not found: Tax numbers/)).toBeTruthy()
 })
