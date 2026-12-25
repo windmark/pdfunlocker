@@ -35,15 +35,7 @@ npm test           # Vitest
 npm run build      # production build in dist/
 ```
 
-CI runs all these checks on each pull request. A push to `main` deploys `dist/` to GitHub Pages and publishes the Docker image.
-
-## Run it with Docker
-
-```sh
-docker run -d -p 8080:80 ghcr.io/windmark/pdfunlocker:latest
-```
-
-Then open `http://localhost:8080`. Each image also has the short commit hash as a tag.
+CI runs all these checks on each pull request. A push to `main` deploys `dist/` to GitHub Pages.
 
 ## Documentation
 

@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
-  // Relative, so one build works on GitHub Pages (/pdfunlocker/) and in the Docker image (/).
+  // Relative, because GitHub Pages serves the app under /pdfunlocker/.
   base: './',
   plugins: [react(), tailwindcss()],
   // mupdf uses top-level await and loads its wasm file relative to its own file.
