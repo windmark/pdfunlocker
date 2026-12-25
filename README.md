@@ -21,23 +21,31 @@ You need to know the password. The app does not guess or crack it.
 
 Tap **Redact** at the top to black out private details. The PDF does not need a password for this.
 
-1. Add your files. A single file opens at once. With more files, tap one in the list.
+1. Add your PDFs or photos. A single file opens at once. With more files, tap one in the list.
 2. Tap a type to redact all details of that type. The app looks for names, addresses, IBANs, emails, phone numbers, reference numbers, amounts and dates. Nothing is redacted at first.
 3. Tap any text to redact it. Then select the line, the block, the same text everywhere or numbers with the same format.
 4. Use **Find text** to redact a text in the whole file. Use **Draw box** for pictures, signatures and scans.
 5. Tap **Check** to look at each place in large size. You can skip this.
 6. Save or share the copy. Tap **Edit** or any text to change it.
 
-### Payslips
+### Templates for German documents
 
-The app recognises a German payslip. Tap **German payslip** and pick who gets it:
+The app recognises these documents. Tap the name of the document and pick who gets it. If the app does not recognise yours, tap **Use a template** and pick the type.
 
-- **Landlord**: keeps your name, employer, gross and net pay visible.
-- **Housing benefit**: hides only what the office does not need.
-- **New employer**: keeps gross pay visible, but no net pay.
-- **Loan** and **parental allowance**: redact nothing, because these offices need the original. You can still turn on single fields.
+| Document | What stays visible |
+|---|---|
+| Payslip | For a landlord: name, employer, gross and net pay. Also for housing benefit and a new employer. |
+| Quote or invoice | Prices and products. You can hide the company too. |
+| Bank statement | For a landlord: only your salary. Tap a booking to redact or show all of it. For the Jobcenter: everything except private words in your expenses. |
+| Tax assessment | For a landlord: name, year and total income |
+| Employment contract | For a landlord: employer, job, start, probation, end and pay |
+| ID card | Name, birthday, address and expiry date |
 
-Each choice shows a short reason with a source, and the fields that the app did not find. The advice is from December 2026 and is not legal advice.
+For a loan, the app redacts nothing, because lenders want the original. You can still turn on single fields.
+
+Each choice shows a short reason, a source where there is one, and the fields that the app did not find. The advice is from December 2026 and is not legal advice.
+
+**ID cards:** use a photo or a scan where the card is upright. Drag a frame around the card, and the app places all boxes. It also prints "KOPIE", the date and who the copy is for over the card. The boxes fit German ID cards since November 2010.
 
 ### Check the result
 
