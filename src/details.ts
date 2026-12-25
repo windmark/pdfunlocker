@@ -54,7 +54,7 @@ const PATTERNS: [Kind, RegExp][] = [
   ['contact', /(?<![\d.,/-])(?:\+|00)[1-9]\d{0,2}[ (/.-]*\d[\d ()/.-]{5,}\d|(?<![\d.,/-])\(?0[1-9]\d{1,4}\)?[ /-]{1,3}\d[\d /-]{3,}\d|(?<![\d.,/-])01[5-7]\d{8,9}(?!\d)/gu],
   ['amount', /(?:€|EUR|\$|£|CHF|SEK) ?\d[\d.,']*\d|(?<![\d.,])\d{1,3}(?:[. ]\d{3})*,\d{2}(?!\d)(?: ?(?:€|EUR|CHF|SEK|kr))?|(?<![\d.,])\d[\d.,]* ?(?:€|EUR|CHF|SEK|kr)(?!\p{L})/gu],
   ['address', new RegExp(String.raw`(?:${WORD}[ -])?(?:Straße|Strasse|Str\.|Weg|Platz|Allee|Gasse|Ring|Damm|Ufer|Hof) \d+ ?[a-z]?(?![\p{L}\d])|(?<![\p{L}])(?:(?:Am|An der|Auf dem|Im|In der|Zur|Zum) )?\p{Lu}[\p{L}-]*(?:straße|strasse|str\.|weg|platz|allee|gasse|ring|damm|ufer|hof|steig|berg) ?\d+ ?[a-z]?(?![\p{L}\d])`, 'gu')],
-  ['address', /(?<![\d.,])(?:D-)?\d{5} [\p{Lu}][\p{L}.-]+(?: (?:am|an der|im|ob der)? ?[\p{Lu}][\p{L}.-]+)?/gu],
+  ['address', /(?<![\d.,])(?:D-)?(?!00)\d{5} [\p{Lu}][\p{L}.-]+(?: (?:am|an der|im|ob der)? ?[\p{Lu}][\p{L}.-]+)?/gu],
   ['address', new RegExp(String.raw`(?<!\d)\d{1,4} (?:${WORD} ){1,2}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Drive)\b`, 'gu')],
   ['name', new RegExp(String.raw`(?<=(?:^|[^\p{L}])(?:Herrn?|Frau|Mr\.?|Mrs\.?|Ms\.?) (?:Dr\. |Prof\. )*)${WORD}(?: ${WORD}){0,2}`, 'gu')],
   ['name', new RegExp(String.raw`(?<=(?:Guten Tag|Hallo|Dear|Hello|Name:|Kontoinhaber:?|Versicherte[r]?:|Empfänger:) (?!Herr|Frau|Mr|Ms|Damen))${WORD}(?: ${WORD}){0,2}`, 'gu')],

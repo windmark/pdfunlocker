@@ -219,3 +219,24 @@ test('a finished file can be edited again', async () => {
   press('Back to the files')
   expect(await screen.findByText('4 to redact, not finished')).toBeTruthy()
 })
+
+test('fills in the payslip fields for a landlord and nothing for a loan', async () => {
+  const words = ['Gehaltsabrechnung', 'Steuerklasse:', '4', 'Konfession:', 'rk', 'Kirchensteuer:', '67,37', 'Netto:', '3.202,37', 'Lohnsteuer:', '842,16']
+  const payslip = words.map((text, id): Token => {
+    const box: Rect = [id % 2 ? 0 : 60, Math.ceil(id / 2) * 20, id % 2 ? 50 : 100, Math.ceil(id / 2) * 20 + 10]
+    return { id, text, page: 0, line: id, block: 0, box, core: box }
+  })
+  engine.read.mockResolvedValueOnce({ pages: [{ width: 100, height: 140 }], tokens: payslip })
+  await redactFirst('a.pdf')
+  fireEvent.click(await screen.findByText('German payslip'))
+  press(/^Landlord/)
+  expect(screen.getByRole('button', { name: 'Religion' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', { name: 'Net pay' }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByText(/^Not found: Staff number/)).toBeTruthy()
+  press('Continue')
+  expect(screen.getByText('4 details will be redacted')).toBeTruthy()
+  fireEvent.click(screen.getByText('German payslip'))
+  press(/^Loan/)
+  press('Continue')
+  expect(screen.getByText('Nothing redacted yet')).toBeTruthy()
+})
