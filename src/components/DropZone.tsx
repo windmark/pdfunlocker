@@ -1,4 +1,3 @@
-import { useCallback } from "react";
 import { Upload } from "lucide-react";
 
 interface DropZoneProps {

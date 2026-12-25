@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { FileRow } from "../FileRow";
-import type { PdfFile } from "@/types/pdf";
+import type { PdfFile } from "../../types/pdf";
 
 const makePdfFile = (overrides: Partial<PdfFile> = {}): PdfFile => ({
   id: "test-1",

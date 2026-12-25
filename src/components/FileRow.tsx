@@ -9,7 +9,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import type { PdfFile } from "@/types/pdf";
+import type { PdfFile } from "../types/pdf";
 
 interface FileRowProps {
   pdfFile: PdfFile;
@@ -35,7 +35,7 @@ export const FileRow = ({
       case "unlocked":
         return <Check className="w-5 h-5 text-primary" />;
       case "needs-password":
-        return <Lock className="w-5 h-5 text-accent" />;
+        return <Lock className="w-5 h-5 text-primary" />;
       case "error":
         return <AlertCircle className="w-5 h-5 text-destructive" />;
     }
@@ -44,11 +44,11 @@ export const FileRow = ({
   return (
     <div className="rounded-xl bg-secondary p-3 animate-fade-in space-y-2">
       <div className="flex items-center gap-3">
-        <div className="flex-shrink-0 w-6 flex items-center justify-center">
+        <div className="shrink-0 w-6 flex items-center justify-center">
           {statusIcon()}
         </div>
 
-        <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-background flex-shrink-0">
+        <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-background shrink-0">
           <FileText className="w-5 h-5 text-muted-foreground" />
         </div>
 
@@ -60,7 +60,7 @@ export const FileRow = ({
               <span className="text-primary ml-2">Unlocked</span>
             )}
             {pdfFile.status === "needs-password" && (
-              <span className="text-accent ml-2">Password required</span>
+              <span className="text-primary ml-2">Password required</span>
             )}
             {pdfFile.status === "error" && (
               <span className="text-destructive ml-2">
