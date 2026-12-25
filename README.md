@@ -2,6 +2,8 @@
 
 A privacy-focused web tool to remove password protection from PDF files. All processing happens locally in your browser—your files never leave your device.
 
+**Use it: [windmark.github.io/pdfunlocker](https://windmark.github.io/pdfunlocker/)**
+
 ## Features
 
 - 🔓 **Native PDF Decryption** – Preserves original text, fonts, and document structure
