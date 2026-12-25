@@ -12,7 +12,7 @@ afterEach(cleanup)
 unlock.mockImplementation(async (file, passwords) => {
   if (file.name.includes('bad')) return { status: 'error', message: 'no objects found' }
   if (file.name.includes('locked') && !passwords.includes('secret')) return { status: 'needs-password' }
-  return { status: 'unlocked', pdf: new Blob() }
+  return { status: 'unlocked', pdf: new Blob(), brokeSignature: file.name.includes('signed') }
 })
 
 function select(...names: string[]) {
@@ -87,4 +87,10 @@ test('tries a password that worked on the next files, until the list is cleared'
   fireEvent.click(screen.getByText('Clear all'))
   add('locked3.pdf')
   expect(await screen.findByText('Password required')).toBeTruthy()
+})
+
+test('warns when a signature is no longer valid', async () => {
+  select('signed.pdf', 'a.pdf')
+  await waitFor(() => expect(screen.getAllByText('Unlocked')).toHaveLength(2))
+  expect(screen.getAllByText(/^This file was signed/)).toHaveLength(1)
 })

@@ -11,6 +11,7 @@ export interface PdfFile {
   status: 'processing' | 'unlocked' | 'needs-password' | 'error'
   message?: string
   pdf?: Blob
+  brokeSignature?: boolean
 }
 
 export function App() {

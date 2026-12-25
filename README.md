@@ -21,7 +21,7 @@ You need to know the password. The app does not guess or crack it.
 
 [MuPDF](https://mupdf.com/) runs as WebAssembly in a web worker, so the page stays responsive. It opens the file with your password and saves it again without encryption. Text, fonts and layout stay the same. The browser downloads about 5 MB on the first visit.
 
-A digital signature in a PDF is not valid after the file changes.
+A digital signature is not valid after the file changes. The app warns you when this happens. It returns a file without encryption unchanged.
 
 ## Develop
 

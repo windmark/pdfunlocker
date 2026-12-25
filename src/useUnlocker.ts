@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 
 export type UnlockResult =
-  | { status: 'unlocked'; pdf: Blob }
+  | { status: 'unlocked'; pdf: Blob; brokeSignature: boolean }
   | { status: 'needs-password' }
   | { status: 'error'; message: string }
 
