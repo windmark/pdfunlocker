@@ -2,7 +2,7 @@
 
 > **Disclaimer:** This project is vibe coded and just for fun.
 
-PDF Unlocker is a web tool that removes the password from PDF files. All work happens in your browser. Your files never leave your device.
+PDF Unlocker is a web tool that removes the password from PDF files and redacts private details. All work happens in your browser. Your files never leave your device.
 
 **Open the app: [windmark.github.io/pdfunlocker](https://windmark.github.io/pdfunlocker/)**
 
@@ -17,9 +17,26 @@ Some files open without a password but block printing or copying. The app remove
 
 You need to know the password. The app does not guess or crack it.
 
+### Redact
+
+Tap **Redact** at the top to black out private details. The PDF does not need a password for this.
+
+1. Add your files. A single file opens at once. With more files, tap one in the list.
+2. Look at the suggestions. The app looks for names, addresses, IBANs, emails, phone numbers and reference numbers. Turn a type on or off. Amounts and dates are off at first.
+3. Tap any other text to redact it. Then select the line, the block, the same text everywhere or numbers with the same format.
+4. Use **Find text** to redact a text in the whole file. Use **Draw box** for pictures, signatures and scans.
+5. Tap **Check** to look at each place in large size. You can skip this.
+6. Save or share the copy.
+
+Names and addresses are guesses. Always check the result before you share it.
+
+The app keeps your work on each file until you tap **Clear all** or close the page.
+
 ## How it works
 
 [MuPDF](https://mupdf.com/) runs as WebAssembly in a web worker, so the page stays responsive. It opens the file with your password and saves it again without encryption. Text, fonts and layout stay the same. The browser downloads about 5 MB on the first visit.
+
+To redact, MuPDF deletes the text, picture parts and lines under a box from the file. The black box is only what you see. The app also removes the author, attachments, scripts, bookmarks and older versions. Then it opens the copy again and makes sure that no text is left under the boxes.
 
 A digital signature is not valid after the file changes. The app warns you when this happens. It returns a file without encryption unchanged.
 

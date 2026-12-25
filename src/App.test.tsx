@@ -1,19 +1,35 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App'
-import type { UnlockResult } from './useUnlocker'
+import type { Rect, Token } from './details'
+import type { Engine } from './useEngine'
 
-const unlock = vi.fn<(file: File, passwords: string[]) => Promise<UnlockResult>>()
-vi.mock('./useUnlocker', () => ({ useUnlocker: () => unlock }))
-afterEach(cleanup)
+const TEXTS: [string, Token['kind']?][] = [['Hello'], ['Max Mustermann', 'name'], ['10,00 EUR', 'amount'], ['Max Mustermann', 'name'], ['4471', 'number'], ['2206']]
+const tokens = TEXTS.map(([text, kind], id): Token => {
+  const box: Rect = [10, id * 20, 60, id * 20 + 10]
+  return { id, text, kind, page: 0, line: id, block: id < 3 ? 0 : 1, box, core: box }
+})
 
 /** Files with "locked" in the name open with "secret". Files with "bad" in the name are broken. */
-unlock.mockImplementation(async (file, passwords) => {
-  if (file.name.includes('bad')) return { status: 'error', message: 'no objects found' }
-  if (file.name.includes('locked') && !passwords.includes('secret')) return { status: 'needs-password' }
-  return { status: 'unlocked', pdf: new Blob(), brokeSignature: file.name.includes('signed') }
+const engine = vi.hoisted(() => ({
+  unlock: vi.fn<Engine['unlock']>(async (file, passwords) => {
+    if (file.name.includes('bad')) throw new Error('no objects found')
+    if (file.name.includes('locked') && !passwords.includes('secret')) return null
+    return { pdf: new Blob(), wasEncrypted: file.name.includes('locked'), brokeSignature: file.name.includes('signed') }
+  }),
+  read: vi.fn<Engine['read']>(),
+  render: vi.fn<Engine['render']>(async () => new Blob()),
+  redact: vi.fn<Engine['redact']>(async () => new Blob(['redacted'])),
+}))
+vi.mock('./useEngine', () => ({ useEngine: () => engine }))
+engine.read.mockImplementation(async () => ({ pages: [{ width: 100, height: 140 }], tokens }))
+
+beforeEach(() => {
+  engine.redact.mockClear()
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
 })
+afterEach(cleanup)
 
 function select(...names: string[]) {
   render(<App />)
@@ -32,7 +48,7 @@ function submit(label: string | RegExp, password: string) {
 
 test('unlocks files without a password at once', async () => {
   select('a.pdf', 'B.PDF', 'notes.txt')
-  expect(await screen.findAllByText('Unlocked')).toHaveLength(2)
+  expect(await screen.findAllByText('No password needed')).toHaveLength(2)
   expect(screen.queryByText('notes.txt')).toBeNull()
   expect(screen.getByRole('button', { name: 'Download all (2)' })).toBeTruthy()
 })
@@ -60,7 +76,7 @@ test('uses one password for all files, or one for each', async () => {
 
 test('offers the unlocked files when another file fails', async () => {
   select('a.pdf', 'b.pdf', 'bad.pdf')
-  expect(await screen.findByText('no objects found')).toBeTruthy()
+  expect(await screen.findByText('Could not be read: no objects found')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Download all (2)' })).toBeTruthy()
 })
 
@@ -72,7 +88,7 @@ test('says when there is no PDF', () => {
 
 test('takes drops anywhere on the page while the list is shown', async () => {
   select('a.pdf')
-  await screen.findByText('Unlocked')
+  await screen.findByText('No password needed')
   fireEvent.drop(screen.getByRole('main'), { dataTransfer: { items: [], files: [new File([], 'b.pdf')] } })
   expect(await screen.findByText('b.pdf')).toBeTruthy()
 })
@@ -91,6 +107,96 @@ test('tries a password that worked on the next files, until the list is cleared'
 
 test('warns when a signature is no longer valid', async () => {
   select('signed.pdf', 'a.pdf')
-  await waitFor(() => expect(screen.getAllByText('Unlocked')).toHaveLength(2))
+  await waitFor(() => expect(screen.getAllByText('No password needed')).toHaveLength(2))
   expect(screen.getAllByText(/^This file was signed/)).toHaveLength(1)
+})
+
+/** The boxes on the page react to the keyboard like to a tap. */
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+async function redactFirst(...names: string[]) {
+  render(<App />)
+  press('Redact')
+  add(...names)
+}
+
+test('opens a single file at once and suggests what to redact', async () => {
+  await redactFirst('a.pdf')
+  expect(await screen.findByText('3 details will be redacted')).toBeTruthy()
+  press('Amount 1')
+  expect(screen.getByText('4 details will be redacted')).toBeTruthy()
+  press('Undo')
+  expect(screen.getByText('3 details will be redacted')).toBeTruthy()
+})
+
+test('redacts the same text and similar numbers together', async () => {
+  await redactFirst('a.pdf')
+  await screen.findByText('3 details will be redacted')
+  press('Name 2')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Name: Max Mustermann' })[0])
+  press('Redact 2')
+  press('Reference number: 4471')
+  fireEvent.click(screen.getByLabelText('Everything like #### (2)'))
+  press('Redact 2')
+  expect(screen.getByText('4 details will be redacted')).toBeTruthy()
+})
+
+test('finds text that has no box yet', async () => {
+  await redactFirst('a.pdf')
+  await screen.findByText('3 details will be redacted')
+  press('Find text')
+  fireEvent.change(screen.getByLabelText('Text to redact'), { target: { value: 'hel' } })
+  press('Redact 1')
+  expect(screen.getByText('4 details will be redacted')).toBeTruthy()
+})
+
+test('sends only the checked details to the engine and tells what is left', async () => {
+  await redactFirst('a.pdf')
+  await screen.findByText('3 details will be redacted')
+  press('Check 3')
+  press('Keep visible')
+  expect(screen.getByText('2 of 3')).toBeTruthy()
+  press('Redact')
+  press('Redact')
+  expect(await screen.findByText('Your copy is ready')).toBeTruthy()
+  expect(engine.redact.mock.calls[0][1]).toEqual([tokens[3], tokens[4]])
+  expect(screen.getByText(/“Max Mustermann” is still visible in 1 other place$/)).toBeTruthy()
+})
+
+test('keeps the work on each file in the list and offers only finished files', async () => {
+  await redactFirst('a.pdf', 'b.pdf')
+  await waitFor(() => expect(screen.getAllByText('Nothing redacted yet')).toHaveLength(2))
+  fireEvent.click(screen.getByText('a.pdf'))
+  await screen.findByText('3 details will be redacted')
+  press('Back to the files')
+  expect(await screen.findByText('3 to redact, not finished')).toBeTruthy()
+  expect(screen.queryByLabelText('Download a.pdf')).toBeNull()
+  press('Unlock')
+  expect(screen.queryByLabelText('Download a.pdf')).toBeNull()
+  expect(screen.getByLabelText('Download b.pdf')).toBeTruthy()
+
+  press('Redact a.pdf')
+  press('Check 3')
+  press('Skip the check and finish')
+  await screen.findByText('Your copy is ready')
+  press('Next file')
+  await screen.findByText('3 details will be redacted')
+  press('Back to the files')
+  expect(await screen.findByText('3 redacted')).toBeTruthy()
+  expect(screen.getByLabelText('Download a.pdf')).toBeTruthy()
+
+  press('Clear all')
+  expect(screen.getByText('a.pdf')).toBeTruthy()
+  press('Clear all and lose the redactions?')
+  expect(screen.queryByText('a.pdf')).toBeNull()
+})
+
+test('a failed copy is not offered', async () => {
+  engine.redact.mockRejectedValueOnce(new Error('Text is left under a box on page 1.'))
+  await redactFirst('a.pdf')
+  await screen.findByText('3 details will be redacted')
+  press('Check 3')
+  press('Skip the check and finish')
+  expect((await screen.findByRole('alert')).textContent).toContain('No copy was made: Text is left')
+  press('Back to the files')
+  expect(await screen.findByText('3 to redact, not finished')).toBeTruthy()
 })

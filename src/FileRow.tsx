@@ -1,44 +1,69 @@
-import { AlertCircle, Check, Download, Loader2, Lock, TriangleAlert } from 'lucide-react'
-import type { PdfFile } from './App'
+import { AlertCircle, Check, ChevronRight, Download, Loader2, Lock, TriangleAlert } from 'lucide-react'
+import { canSave, type PdfFile } from './App'
 import { formatSize } from './files'
 import { PasswordForm } from './PasswordForm'
-
-const STATUS = {
-  processing: { Icon: Loader2, text: 'Processing…', color: 'text-muted-foreground', spin: 'animate-spin' },
-  unlocked: { Icon: Check, text: 'Unlocked', color: 'text-primary', spin: '' },
-  'needs-password': { Icon: Lock, text: 'Password required', color: 'text-primary', spin: '' },
-  error: { Icon: AlertCircle, text: 'Error', color: 'text-destructive', spin: '' },
-}
+import { isDraft } from './redaction'
 
 interface Props {
   item: PdfFile
+  redacting: boolean
   /** Set when each file gets its own password. */
   onPassword?: (password: string) => Promise<void>
+  onRedact: () => void
   onDownload: () => void
 }
 
-export function FileRow({ item, onPassword, onDownload }: Props) {
-  const { Icon, text, color, spin } = STATUS[item.status]
+/** A document with a black line. */
+const RedactIcon = ({ className }: { className: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 17.5h3" />
+    <path d="M9 13.5h6" strokeWidth={3.5} strokeLinecap="butt" />
+  </svg>
+)
+
+function describe({ status, message, redaction, wasEncrypted }: PdfFile, redacting: boolean) {
+  if (status === 'processing') return { Icon: Loader2, text: 'Processing…', color: 'text-muted-foreground', spin: 'animate-spin' }
+  if (status === 'error') return { Icon: AlertCircle, text: message, color: 'text-destructive' }
+  if (status === 'needs-password') return { Icon: Lock, text: 'Password required', color: 'text-primary' }
+  if (isDraft(redaction)) return { Icon: RedactIcon, text: `${redaction!.hidden.length} to redact, not finished`, color: 'text-warning' }
+  if (redaction?.result) return { Icon: Check, text: `${redaction.hidden.length} redacted`, color: 'text-primary' }
+  if (redacting) return { Icon: RedactIcon, text: 'Nothing redacted yet', color: 'text-muted-foreground' }
+  return { Icon: Check, text: wasEncrypted ? 'Unlocked' : 'No password needed', color: 'text-primary' }
+}
+
+export function FileRow({ item, redacting, onPassword, onRedact, onDownload }: Props) {
+  const { Icon, text, color, spin = '' } = describe(item, redacting)
   const { name, size } = item.file
+  const isOpen = item.status === 'unlocked'
+  const canDownload = canSave(item, redacting)
+  const label = (
+    <>
+      <Icon className={`w-5 h-5 shrink-0 ${color} ${spin}`} aria-hidden />
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-medium truncate" title={name}>{name}</span>
+        <span className="block text-xs text-muted-foreground">
+          {formatSize(size)} <span className={`ml-2 ${color}`}>{text}</span>
+        </span>
+      </span>
+    </>
+  )
 
   return (
     <li className="rounded-xl bg-secondary p-3 animate-fade-in space-y-2">
-      <div className="flex items-center gap-3">
-        <Icon className={`w-5 h-5 shrink-0 ${color} ${spin}`} aria-hidden />
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium truncate" title={name}>{name}</p>
-          <p className="text-xs text-muted-foreground">
-            {formatSize(size)} <span className={`ml-2 ${color}`}>{item.status === 'error' ? item.message : text}</span>
-          </p>
-        </div>
-        {item.status === 'unlocked' && (
-          <button
-            onClick={onDownload}
-            aria-label={`Download ${name} without password`}
-            className="p-3 -m-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-background transition-colors cursor-pointer"
-          >
-            <Download className="w-4 h-4" />
+      <div className="flex items-center gap-1">
+        {redacting && isOpen ? (
+          <button onClick={onRedact} className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer">
+            {label}
+            {!canDownload && <ChevronRight className="w-4 h-4 m-2 shrink-0 text-muted-foreground" aria-hidden />}
           </button>
+        ) : (
+          <div className="flex-1 min-w-0 flex items-center gap-3">{label}</div>
+        )}
+        {isOpen && !redacting && (
+          <button onClick={onRedact} aria-label={`Redact ${name}`} className="icon-button -my-1"><RedactIcon className="w-4 h-4" /></button>
+        )}
+        {canDownload && (
+          <button onClick={onDownload} aria-label={`Download ${name}`} className="icon-button -my-1 -mr-1"><Download className="w-4 h-4" /></button>
         )}
       </div>
       {item.brokeSignature && (

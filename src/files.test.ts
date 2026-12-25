@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatSize, isPdf, readDrop, uniqueNames, unlockedName } from './files'
+import { formatSize, isPdf, outputName, readDrop, uniqueNames } from './files'
 
 test('recognises PDFs by type or by name in any case', () => {
   expect(isPdf(new File([], 'scan', { type: 'application/pdf' }))).toBe(true)
@@ -8,8 +8,8 @@ test('recognises PDFs by type or by name in any case', () => {
 })
 
 test('changes only the ending of a name', () => {
-  expect(unlockedName('SCAN.PDF')).toBe('SCAN_unlocked.pdf')
-  expect(unlockedName('my.pdf.copy.pdf')).toBe('my.pdf.copy_unlocked.pdf')
+  expect(outputName('SCAN.PDF', 'unlocked')).toBe('SCAN_unlocked.pdf')
+  expect(outputName('my.pdf.copy.pdf', 'redacted')).toBe('my.pdf.copy_redacted.pdf')
 })
 
 test('numbers repeated names', () => {

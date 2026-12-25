@@ -2,6 +2,7 @@ import * as mupdf from 'mupdf'
 
 export interface Unlocked {
   bytes: Uint8Array<ArrayBuffer>
+  wasEncrypted: boolean
   /** The file had a digital signature, and the change made it invalid. */
   brokeSignature: boolean
 }
@@ -28,12 +29,12 @@ export function unlockPdf(bytes: Uint8Array<ArrayBuffer>, passwords: string[]): 
     const pdf = doc.asPDF()
     if (!pdf) throw new Error('Not a PDF file')
     // Nothing to remove. A new copy would only break a signature.
-    if (pdf.getTrailer().get('Encrypt').isNull()) return { bytes, brokeSignature: false }
+    if (pdf.getTrailer().get('Encrypt').isNull()) return { bytes, wasEncrypted: false, brokeSignature: false }
     const brokeSignature = hasSignature(pdf.getTrailer().get('Root', 'AcroForm', 'Fields'))
     const buffer = pdf.saveToBuffer('encrypt=none,garbage=deduplicate,compress')
     try {
       // A copy, because the view points into wasm memory.
-      return { bytes: new Uint8Array(buffer.asUint8Array()), brokeSignature }
+      return { bytes: new Uint8Array(buffer.asUint8Array()), wasEncrypted: true, brokeSignature }
     } finally {
       buffer.destroy()
     }
