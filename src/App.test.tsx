@@ -118,10 +118,17 @@ async function redactFirst(...names: string[]) {
   press('Redact')
   add(...names)
 }
+/** Turns on the two names and the number. */
+async function pickThree() {
+  await screen.findByText('Nothing redacted yet')
+  press('Name 2')
+  press('Reference number 1')
+  expect(screen.getByText('3 details will be redacted')).toBeTruthy()
+}
 
-test('opens a single file at once and suggests what to redact', async () => {
+test('opens a single file at once and redacts nothing until a type is on', async () => {
   await redactFirst('a.pdf')
-  expect(await screen.findByText('3 details will be redacted')).toBeTruthy()
+  await pickThree()
   press('Amount 1')
   expect(screen.getByText('4 details will be redacted')).toBeTruthy()
   press('Undo')
@@ -130,8 +137,7 @@ test('opens a single file at once and suggests what to redact', async () => {
 
 test('redacts the same text and similar numbers together', async () => {
   await redactFirst('a.pdf')
-  await screen.findByText('3 details will be redacted')
-  press('Name 2')
+  await screen.findByText('Nothing redacted yet')
   fireEvent.click(screen.getAllByRole('button', { name: 'Name: Max Mustermann' })[0])
   press('Redact 2')
   press('Reference number: 4471')
@@ -142,16 +148,16 @@ test('redacts the same text and similar numbers together', async () => {
 
 test('finds text that has no box yet', async () => {
   await redactFirst('a.pdf')
-  await screen.findByText('3 details will be redacted')
+  await screen.findByText('Nothing redacted yet')
   press('Find text')
   fireEvent.change(screen.getByLabelText('Text to redact'), { target: { value: 'hel' } })
   press('Redact 1')
-  expect(screen.getByText('4 details will be redacted')).toBeTruthy()
+  expect(screen.getByText('1 detail will be redacted')).toBeTruthy()
 })
 
 test('sends only the checked details to the engine and tells what is left', async () => {
   await redactFirst('a.pdf')
-  await screen.findByText('3 details will be redacted')
+  await pickThree()
   press('Check 3')
   press('Keep visible')
   expect(screen.getByText('2 of 3')).toBeTruthy()
@@ -166,7 +172,7 @@ test('keeps the work on each file in the list and offers only finished files', a
   await redactFirst('a.pdf', 'b.pdf')
   await waitFor(() => expect(screen.getAllByText('Nothing redacted yet')).toHaveLength(2))
   fireEvent.click(screen.getByText('a.pdf'))
-  await screen.findByText('3 details will be redacted')
+  await pickThree()
   press('Back to the files')
   expect(await screen.findByText('3 to redact, not finished')).toBeTruthy()
   expect(screen.queryByLabelText('Download a.pdf')).toBeNull()
@@ -179,7 +185,7 @@ test('keeps the work on each file in the list and offers only finished files', a
   press('Skip the check and finish')
   await screen.findByText('Your copy is ready')
   press('Next file')
-  await screen.findByText('3 details will be redacted')
+  await screen.findByText('Nothing redacted yet')
   press('Back to the files')
   expect(await screen.findByText('3 redacted')).toBeTruthy()
   expect(screen.getByLabelText('Download a.pdf')).toBeTruthy()
@@ -193,10 +199,23 @@ test('keeps the work on each file in the list and offers only finished files', a
 test('a failed copy is not offered', async () => {
   engine.redact.mockRejectedValueOnce(new Error('Text is left under a box on page 1.'))
   await redactFirst('a.pdf')
-  await screen.findByText('3 details will be redacted')
+  await pickThree()
   press('Check 3')
   press('Skip the check and finish')
   expect((await screen.findByRole('alert')).textContent).toContain('No copy was made: Text is left')
   press('Back to the files')
   expect(await screen.findByText('3 to redact, not finished')).toBeTruthy()
+})
+
+test('a finished file can be edited again', async () => {
+  await redactFirst('a.pdf')
+  await pickThree()
+  press('Check 3')
+  press('Skip the check and finish')
+  await screen.findByText('Your copy is ready')
+  press('Edit')
+  press('Amount 1')
+  expect(screen.getByText('4 details will be redacted')).toBeTruthy()
+  press('Back to the files')
+  expect(await screen.findByText('4 to redact, not finished')).toBeTruthy()
 })

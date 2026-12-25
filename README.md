@@ -22,11 +22,11 @@ You need to know the password. The app does not guess or crack it.
 Tap **Redact** at the top to black out private details. The PDF does not need a password for this.
 
 1. Add your files. A single file opens at once. With more files, tap one in the list.
-2. Look at the suggestions. The app looks for names, addresses, IBANs, emails, phone numbers and reference numbers. Turn a type on or off. Amounts and dates are off at first.
-3. Tap any other text to redact it. Then select the line, the block, the same text everywhere or numbers with the same format.
+2. Tap a type to redact all details of that type. The app looks for names, addresses, IBANs, emails, phone numbers, reference numbers, amounts and dates. Nothing is redacted at first.
+3. Tap any text to redact it. Then select the line, the block, the same text everywhere or numbers with the same format.
 4. Use **Find text** to redact a text in the whole file. Use **Draw box** for pictures, signatures and scans.
 5. Tap **Check** to look at each place in large size. You can skip this.
-6. Save or share the copy.
+6. Save or share the copy. Tap **Edit** or any text to change it.
 
 Names and addresses are guesses. Always check the result before you share it.
 
