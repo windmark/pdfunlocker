@@ -38,10 +38,6 @@ export const KINDS: Record<Kind, string> = {
   drawn: 'Drawn box',
 }
 
-/** Amounts and dates stay visible at first, because a proof of payment needs them. */
-const NOT_SUGGESTED: Kind[] = ['amount', 'date']
-export const suggested = (tokens: Token[]) => tokens.filter((t) => t.kind && !NOT_SUGGESTED.includes(t.kind)).map((t) => t.id)
-
 interface Span { start: number; end: number; kind: Kind }
 
 const IBAN_LENGTH: Record<string, number> = {

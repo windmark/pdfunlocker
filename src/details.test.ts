@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { find, isIban, sameShape, sameText, suggested, toTokens, type Line } from './details'
+import { find, isIban, sameShape, sameText, toTokens, type Line } from './details'
 
 /** Lays out one string for each line. A tab starts a separate line of text at the same height, as in a table. */
 function lines(...texts: string[]): Line[] {
@@ -52,11 +52,6 @@ test('checks the control digits and the length of an IBAN', () => {
 test('keeps all other text as single words and loses no character', () => {
   const text = 'Kontakt:max@example.com, bitte'
   expect(toTokens(lines(text)).map((t) => t.text)).toEqual(['Kontakt:', 'max@example.com', ',', 'bitte'])
-})
-
-test('does not suggest amounts and dates', () => {
-  const tokens = toTokens(lines('Kundennummer 12345 am 03.12.2026: 10,00 EUR'))
-  expect(suggested(tokens).map((id) => tokens[id].text)).toEqual(['12345'])
 })
 
 test('finds text across words, inside words and without spaces', () => {

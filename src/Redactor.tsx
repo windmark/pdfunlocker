@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, ChevronLeft, Loader2, TriangleAlert, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
-import { find, KINDS, sameShape, sameText, shape, suggested, type Kind, type Rect, type Token } from './details'
+import { find, KINDS, sameShape, sameText, shape, type Kind, type Rect, type Token } from './details'
 import { share } from './files'
 import { Page, place, tokenAt } from './Page'
 import { change, undo, type Redaction } from './redaction'
@@ -44,7 +44,7 @@ export function Redactor({ id, name, outputName, pdf, redaction, engine, onChang
     if (redaction) return
     let current = true
     engine.read(id, pdf).then(({ pages, tokens }) => {
-      if (current) onChange({ pages, tokens, hidden: suggested(tokens), past: [] })
+      if (current) onChange({ pages, tokens, hidden: [], past: [] })
     }, (e: Error) => current && setError(`Could not be read: ${e.message}`))
     return () => {
       current = false
@@ -176,7 +176,7 @@ export function Redactor({ id, name, outputName, pdf, redaction, engine, onChang
             render={render}
             drawing={step.name === 'draw'}
             onDraw={(box) => addBox(number, box)}
-            onTap={result || busy ? undefined : (x, y, unitsPerPixel) => {
+            onTap={busy ? undefined : (x, y, unitsPerPixel) => {
               const token = tokenAt(tokens.filter((t) => t.page === number && (t.kind !== 'drawn' || isHidden.has(t.id))), x, y, 16 * unitsPerPixel)
               if (token) tap(token)
             }}
@@ -212,9 +212,9 @@ export function Redactor({ id, name, outputName, pdf, redaction, engine, onChang
           ) : step.name === 'overview' ? (
             <>
               <div>
-                <h2 className="text-lg font-semibold">{count(hidden.length, 'detail')} will be redacted</h2>
+                <h2 className="text-lg font-semibold">{hidden.length ? `${count(hidden.length, 'detail')} will be redacted` : 'Nothing redacted yet'}</h2>
                 <p className="text-sm text-muted-foreground">
-                  {tokens.some((t) => t.kind !== 'drawn') ? 'Turn a type on or off, or tap any text on the page.' : 'This file has no text to select, so it is probably a scan. Draw boxes instead.'}
+                  {tokens.some((t) => t.kind !== 'drawn') ? 'Tap a type below, or tap any text on the page.' : 'This file has no text to select, so it is probably a scan. Draw boxes instead.'}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -299,7 +299,7 @@ export function Redactor({ id, name, outputName, pdf, redaction, engine, onChang
               <button onClick={() => finish(redaction)} className="w-full min-h-10 text-sm text-muted-foreground cursor-pointer">Skip the check and finish</button>
             </>
           ) : (
-            <Done redaction={redaction} outputName={outputName} onNext={onNext} onBack={onBack} />
+            <Done redaction={redaction} outputName={outputName} onEdit={() => setStep({ name: 'overview' })} onNext={onNext} onBack={onBack} />
           )}
         </div>
       </section>
@@ -348,7 +348,7 @@ function Crop({ token, width, height, render }: { token: Token; width: number; h
   )
 }
 
-function Done({ redaction: { tokens, hidden, result }, outputName, onNext, onBack }: { redaction: Redaction; outputName: string; onNext?: () => void; onBack: () => void }) {
+function Done({ redaction: { tokens, hidden, result }, outputName, onEdit, onNext, onBack }: { redaction: Redaction; outputName: string; onEdit: () => void; onNext?: () => void; onBack: () => void }) {
   const isHidden = new Set(hidden)
   const texts = new Set(tokens.filter((t) => isHidden.has(t.id) && t.kind !== 'drawn' && t.text.length > 2).map((t) => t.text.toLowerCase()))
   const left = tokens.filter((t) => !isHidden.has(t.id) && t.kind !== 'drawn' && texts.has(t.text.toLowerCase()))
@@ -363,13 +363,18 @@ function Done({ redaction: { tokens, hidden, result }, outputName, onNext, onBac
         {left.length > 0 && (
           <li className="flex gap-2.5 text-warning">
             <TriangleAlert className="w-5 h-5 shrink-0" aria-hidden />
-            <span>“{left[0].text}” is still visible in {count(left.length, 'other place')}{new Set(left.map((t) => t.text.toLowerCase())).size > 1 && ', with other redacted texts'}</span>
+            <span>
+              {new Set(left.map((t) => t.text.toLowerCase())).size > 1
+                ? `Some redacted texts are still visible in ${count(left.length, 'other place')}, for example “${left[0].text}”`
+                : `“${left[0].text}” is still visible in ${count(left.length, 'other place')}`}
+            </span>
           </li>
         )}
       </ul>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
+        <button onClick={onEdit} className="sheet-button">Edit</button>
         <button onClick={onNext ?? onBack} className="sheet-button">{onNext ? 'Next file' : 'All files'}</button>
-        <button onClick={() => share(result!, outputName)} className="sheet-button-primary">Save or share</button>
+        <button onClick={() => share(result!, outputName)} className="sheet-button-primary">Save</button>
       </div>
     </>
   )
